@@ -47,49 +47,52 @@
       </div>
     </div>
 
-    <!-- Right Column: Pets (3 cards, 33% height each) -->
+    <!-- Right Column: Pets (Single card with multiple pet sections) -->
     <div class="pets-column">
-      <div 
-        v-for="pet in store.tasksByPersonGrouped.pets" 
-        :key="pet.member_id"
-        class="pet-card"
-      >
+      <div class="pets-unified-card">
         <div class="gradient-bar"></div>
-        <div class="card-header">
-          <div class="member-info">
-            <div class="member-avatar" :class="getPersonClass(pet.member_id)">
-              {{ pet.avatar }}
-            </div>
-            <div class="member-name">{{ pet.name }}</div>
-          </div>
-          <div class="progress-count">[{{ pet.progress.completed }}/{{ pet.progress.total }}]</div>
-        </div>
         
-        <div class="task-list">
-          <div 
-            v-for="task in pet.tasks" 
-            :key="task.task_id"
-            class="task-item"
-            :class="{ 
-              'overdue': task.is_overdue && !task.is_completed, 
-              'completed': task.is_completed 
-            }"
-            @click="toggleTaskCompletion(task)"
-          >
-            <div class="task-radio" :class="{ checked: task.is_completed }"></div>
-            <div class="task-content">
-              <div class="task-name">{{ task.task_name }}</div>
+        <div 
+          v-for="pet in store.tasksByPersonGrouped.pets" 
+          :key="pet.member_id"
+          class="pet-section"
+        >
+          <div class="card-header">
+            <div class="member-info">
+              <div class="member-avatar" :class="getPersonClass(pet.member_id)">
+                {{ pet.avatar }}
+              </div>
+              <div class="member-name">{{ pet.name }}</div>
             </div>
-            <div class="task-status">
-              <span v-if="task.is_completed">Completed</span>
-              <span v-else-if="task.is_overdue">Overdue</span>
-              <span v-else>{{ task.display_time }}</span>
+            <div class="progress-count">[{{ pet.progress.completed }}/{{ pet.progress.total }}]</div>
+          </div>
+          
+          <div class="task-list">
+            <div 
+              v-for="task in pet.tasks" 
+              :key="task.task_id"
+              class="task-item"
+              :class="{ 
+                'overdue': task.is_overdue && !task.is_completed, 
+                'completed': task.is_completed 
+              }"
+              @click="toggleTaskCompletion(task)"
+            >
+              <div class="task-radio" :class="{ checked: task.is_completed }"></div>
+              <div class="task-content">
+                <div class="task-name">{{ task.task_name }}</div>
+              </div>
+              <div class="task-status">
+                <span v-if="task.is_completed">Completed</span>
+                <span v-else-if="task.is_overdue">Overdue</span>
+                <span v-else>{{ task.display_time }}</span>
+              </div>
             </div>
           </div>
-        </div>
-        
-        <div v-if="pet.tasks.length === 0" class="empty-card">
-          No tasks today
+          
+          <div v-if="pet.tasks.length === 0" class="empty-card">
+            No tasks today
+          </div>
         </div>
       </div>
     </div>
@@ -172,11 +175,10 @@ onMounted(async () => {
 .pets-column {
   display: flex;
   flex-direction: column;
-  gap: 16px;
   overflow: hidden;
 }
 
-.pet-card {
+.pets-unified-card {
   flex: 1;
   background: white;
   border: 1px solid var(--border-light);
@@ -186,6 +188,21 @@ onMounted(async () => {
   flex-direction: column;
   overflow: hidden;
   min-height: 0;
+}
+
+.pet-section {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--border-light);
+}
+
+.pet-section:last-child {
+  margin-bottom: 0;
+  border-bottom: none;
+  padding-bottom: 0;
 }
 
 /* CARD HEADER */

@@ -208,14 +208,14 @@ onMounted(async () => {
 }
 
 .day-name {
-  font-size: clamp(60px, 8vw, 120px);
+  font-size: clamp(72px, 9.6vw, 144px);
   font-weight: 700;
   color: var(--text-white);
   letter-spacing: 2px;
 }
 
 .time-display {
-  font-size: clamp(80px, 12vw, 180px);
+  font-size: clamp(96px, 14.4vw, 216px);
   font-weight: 700;
   color: var(--accent-success);
   letter-spacing: 4px;
@@ -225,7 +225,7 @@ onMounted(async () => {
 .date-display {
   display: flex;
   gap: 20px;
-  font-size: clamp(40px, 5vw, 80px);
+  font-size: clamp(48px, 6vw, 96px);
   font-weight: 600;
   color: var(--text-white);
 }
@@ -248,6 +248,7 @@ onMounted(async () => {
   background: var(--bg-weather-section);
   border-radius: 16px;
   padding: 16px;
+  margin-right: 20px;
   display: flex;
   flex-direction: column;
   overflow-y: auto;
@@ -522,15 +523,15 @@ onMounted(async () => {
   }
   
   .day-name {
-    font-size: 60px;
+    font-size: 72px;
   }
   
   .time-display {
-    font-size: 100px;
+    font-size: 120px;
   }
   
   .date-display {
-    font-size: 40px;
+    font-size: 48px;
   }
 }
 
@@ -542,15 +543,15 @@ onMounted(async () => {
   }
   
   .day-name {
-    font-size: 140px;
+    font-size: 168px;
   }
   
   .time-display {
-    font-size: 220px;
+    font-size: 264px;
   }
   
   .date-display {
-    font-size: 100px;
+    font-size: 120px;
   }
 }
 </style>
