@@ -248,11 +248,22 @@ class DailyTaskDAL:
             if self.use_dynamodb:
                 # Need to scan since we don't know the date (PK)
                 # This is not ideal but needed for get_by_id functionality
-                response = self.table.scan(
-                    FilterExpression='task_id = :task_id',
-                    ExpressionAttributeValues={':task_id': task_id}
-                )
-                items = response.get('Items', [])
+                items = []
+                scan_kwargs = {
+                    'FilterExpression': 'task_id = :task_id',
+                    'ExpressionAttributeValues': {':task_id': task_id}
+                }
+                response = self.table.scan(**scan_kwargs)
+                items.extend(response.get('Items', []))
+
+                # Paginate in case the table is larger than 1MB
+                while 'LastEvaluatedKey' in response and not items:
+                    response = self.table.scan(
+                        **scan_kwargs,
+                        ExclusiveStartKey=response['LastEvaluatedKey']
+                    )
+                    items.extend(response.get('Items', []))
+
                 if not items:
                     return None
                 item = items[0]
