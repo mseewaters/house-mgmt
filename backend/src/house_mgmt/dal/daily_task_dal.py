@@ -13,6 +13,9 @@ from models.daily_task import DailyTaskCreate, DailyTaskModel
 from utils.logging import log_info, log_error
 from utils.schedule import KITCHEN_TZ, kitchen_midnight
 
+# Clear date for tasks that stay until they are done
+NEVER_DAYS = 100 * 365
+
 def calculate_due_time_in_timezone(task_date_kitchen, due_time_str):
     """
     Calculate the actual due time in kitchen timezone
@@ -173,7 +176,12 @@ class DailyTaskDAL:
         # Localize again after setting the hour, so days when the clocks change are right
         due_at = calculate_due_time_in_timezone(KITCHEN_TZ.localize(task_date), task_data.due_time)
         due_at = KITCHEN_TZ.localize(due_at.replace(tzinfo=None))
-        clear_at = kitchen_midnight(task_date.date() + timedelta(days=task_data.keep_days + 1))
+        if task_data.due_time == 'Anytime':
+            due_at = kitchen_midnight(task_date.date() + timedelta(days=1))
+        keep_days = NEVER_DAYS if task_data.keep_days is None else task_data.keep_days
+        clear_at = kitchen_midnight(task_date.date() + timedelta(days=keep_days + 1))
+        if not task_data.can_be_late:
+            due_at = clear_at
         
         return {
             'PK': f'DAILY#{task_data.date}',

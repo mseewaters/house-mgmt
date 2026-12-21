@@ -7,19 +7,21 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Optional, Literal
 from datetime import datetime
 import re
+from models.recurring_task import HOUSE
 
 
 class DailyTaskCreate(BaseModel):
     """Model for creating daily task instance with validation"""
     task_name: str = Field(..., description="Daily task name")
-    assigned_to: str = Field(..., description="Family member UUID")
+    assigned_to: str = Field(..., description="Family member UUID, or house")
     recurring_task_id: str = Field(..., description="Source recurring task UUID")
     date: str = Field(..., description="Task date (YYYY-MM-DD)")
-    due_time: Literal["Morning", "Afternoon","Evening"] = Field(..., description="When task is due")
+    due_time: Literal["Anytime", "Morning", "Afternoon", "Evening"] = Field(..., description="When task is due")
     status: Literal["Pending", "Completed", "Overdue", "Cleared", "Skipped"] = Field(..., description="Task status")
     category: Literal["Medication", "Feeding", "Health", "Hygiene", "Cleaning", "Other"] = Field(..., description="Task category")
     overdue_when: Literal["Immediate", "1 hour", "6 hours", "1 day", "3 days", "7 days"] = Field("Immediate", description="No longer used. Replaced by keep_days")
-    keep_days: int = Field(0, ge=0, description="Days to keep the task after its date if it is not done")
+    keep_days: Optional[int] = Field(0, ge=0, description="Days to keep the task after its date if it is not done. None: until it is done")
+    can_be_late: bool = Field(True, description="False for one-time tasks without a date")
     
     @field_validator('task_name')
     @classmethod
@@ -32,8 +34,8 @@ class DailyTaskCreate(BaseModel):
         sanitized = re.sub(r'\s+', ' ', v.strip())
         sanitized = ''.join(char for char in sanitized if ord(char) >= 32)
         
-        if len(sanitized) > 30:
-            raise ValueError("Task name must be 30 characters or less")
+        if len(sanitized) > 60:
+            raise ValueError("Task name must be 60 characters or less")
         if len(sanitized) == 0:
             raise ValueError("Task name cannot be empty after sanitization")
             
@@ -53,6 +55,8 @@ class DailyTaskCreate(BaseModel):
         
         # Basic UUID format validation (loose check for flexibility)
         sanitized = v.strip()
+        if sanitized == HOUSE:
+            return sanitized
         if len(sanitized) < 10 or len(sanitized) > 50:
             raise ValueError("Invalid UUID format")
             
@@ -83,7 +87,7 @@ class DailyTaskModel(BaseModel):
     status: str
     category: str
     overdue_when: str
-    keep_days: int = 0
+    keep_days: Optional[int] = 0
     days_late: int = 0  # worked out when tasks are read, not stored
     completed_at: Optional[datetime] = None
     generated_at: datetime

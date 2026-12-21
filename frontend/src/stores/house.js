@@ -264,7 +264,7 @@ export const useHouseStore = defineStore('house', {
       const pets = state.familyMembers.filter(m => m.member_type === 'Pet')
       
       // Period order for sorting
-      const periodOrder = { 'Morning': 1, 'Afternoon': 2, 'Evening': 3 }
+      const periodOrder = { 'Anytime': 0, 'Morning': 1, 'Afternoon': 2, 'Evening': 3 }
       
       // Helper function to process member's tasks
       const processMemberTasks = (member) => {
@@ -281,7 +281,7 @@ export const useHouseStore = defineStore('house', {
             overdue_message: timingService.isTaskOverdue(task) ? timingService.getOverdueMessage(task) : null,
             // Get period for sorting (Morning, Afternoon, Evening)
             period: task.due_time || task.due || 'Evening',
-            period_order: periodOrder[task.due_time || task.due] || 99
+            period_order: periodOrder[task.due_time || task.due] ?? 99
           }))
           // Sort: overdue first, then by period (Morning → Afternoon → Evening)
           .sort((a, b) => {

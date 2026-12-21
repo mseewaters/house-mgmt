@@ -20,7 +20,7 @@ class DailyTaskGenerationService:
     
     Responsibilities:
     - Query active recurring tasks
-    - Apply frequency logic (Daily/Weekly/Monthly)
+    - Apply frequency logic (once, daily, weekly, monthly, or every N days, weeks or months)
     - Generate daily task instances for specific dates
     - Prevent duplicate generation
     - Handle business validation
@@ -107,10 +107,10 @@ class DailyTaskGenerationService:
         tasks_by_due_date = {}
         for task in [only] if only else self._active_recurring_tasks():
             due_date = self._due_on_or_before(task, today)
-            if due_date is None or today > due_date + timedelta(days=task.keep_days):
+            if due_date is None or self._expired(task, due_date, today):
                 continue
             # A schedule added or changed after its last due date does not start out late
-            if due_date < today and due_date < task.updated_at.astimezone(KITCHEN_TZ).date():
+            if task.frequency != "Once" and due_date < today and due_date < task.updated_at.astimezone(KITCHEN_TZ).date():
                 continue
             tasks_by_due_date.setdefault(due_date, []).append(task)
         
@@ -130,7 +130,7 @@ class DailyTaskGenerationService:
         for task in self._active_recurring_tasks():
             # Only the latest due date counts, so the next one replaces an unfinished one
             due_date = self._due_on_or_before(task, today)
-            if due_date and due_date < today <= due_date + timedelta(days=task.keep_days):
+            if due_date and due_date < today and not self._expired(task, due_date, today):
                 earlier.setdefault(due_date, set()).add(task.task_id)
         
         tasks = self._daily_task_dal.get_daily_tasks_by_date(today.isoformat())
@@ -139,7 +139,8 @@ class DailyTaskGenerationService:
                 if task.recurring_task_id not in recurring_ids:
                     continue
                 if self._is_open(task, now):
-                    task.days_late = (today - due_date).days
+                    if task.overdue_at <= now:
+                        task.days_late = (today - due_date).days
                     tasks.append(task)
                 elif task.completed_at and task.completed_at.astimezone(KITCHEN_TZ).date() == today:
                     tasks.append(task)
@@ -173,12 +174,35 @@ class DailyTaskGenerationService:
         if active:
             self.create_missing_tasks(now, only=active)
     
+    def remove_finished_one_time_tasks(self, now: datetime) -> int:
+        """
+        Take one-time tasks off the task list once they are done. This waits until the next
+        day, so they can still be undone. The completed daily task stays as history.
+        """
+        today = now.astimezone(KITCHEN_TZ).date()
+        removed = 0
+        for recurring_task in self._recurring_task_dal.get_all_recurring_tasks():
+            if recurring_task.frequency != "Once" or recurring_task.first_date > today:
+                continue
+            for task in self._daily_task_dal.get_daily_tasks_by_date(recurring_task.first_date.isoformat()):
+                if (task.recurring_task_id == recurring_task.task_id and task.status == "Completed"
+                        and task.completed_at.astimezone(KITCHEN_TZ).date() < today):
+                    self._recurring_task_dal.delete_recurring_task(recurring_task.task_id)
+                    removed += 1
+        return removed
+    
     def _active_recurring_tasks(self) -> List[RecurringTaskModel]:
         return [task for task in self._recurring_task_dal.get_all_recurring_tasks() if task.status == "Active"]
     
     def _due_on_or_before(self, task: RecurringTaskModel, day: date) -> Optional[date]:
-        """The task's latest due date, or None (logged) if its schedule is not valid"""
-        due_date = latest_due_date(task.frequency, task.due, day)
+        """The task's latest due date, or None if it has not started or its schedule is not valid (logged)"""
+        if task.first_date and task.first_date > day:
+            return None
+        if task.frequency == "Once":
+            return task.first_date
+        due_date = latest_due_date(task.frequency, task.due, day, every=task.every, unit=task.unit, start=task.start_date)
+        if due_date and task.first_date and due_date < task.first_date:
+            return None
         if due_date is None:
             log_error(
                 "Recurring task has an invalid schedule",
@@ -187,6 +211,10 @@ class DailyTaskGenerationService:
                 due=task.due
             )
         return due_date
+    
+    @staticmethod
+    def _expired(task: RecurringTaskModel, due_date: date, today: date) -> bool:
+        return task.keep_days is not None and today > due_date + timedelta(days=task.keep_days)
     
     @staticmethod
     def _is_open(task: DailyTaskModel, now: datetime) -> bool:
@@ -218,18 +246,8 @@ class DailyTaskGenerationService:
         Returns:
             DailyTaskCreate instance ready for DAL
         """
-        # Map recurring task 'due' to daily task 'due_time'
-        # Daily tasks: due = "Morning" or "Evening" -> use directly
-        # Weekly tasks: due = "Sunday", "Monday", etc. -> default to "Morning"
-        # Monthly tasks: due = "1", "15", etc. -> default to "Morning"
-        
-        if recurring_task.frequency == "Daily":
-            # Daily tasks already have Morning/Evening
-            due_time = recurring_task.due
-        else:
-            # Weekly and Monthly tasks default to Morning
-            # TODO: In future, we could add time_of_day field to recurring tasks
-            due_time = "Morning"
+        # For daily tasks 'due' is the time of day. For others it is a weekday or date.
+        due_time = recurring_task.due if recurring_task.frequency == "Daily" else recurring_task.time_of_day
         
         return DailyTaskCreate(
             task_name=recurring_task.task_name,
@@ -240,5 +258,6 @@ class DailyTaskGenerationService:
             status="Pending",  # All generated tasks start as Pending
             category=recurring_task.category,
             overdue_when=recurring_task.overdue_when,
-            keep_days=recurring_task.keep_days
+            keep_days=recurring_task.keep_days,
+            can_be_late=recurring_task.frequency != "Once" or recurring_task.start_date is not None
         )

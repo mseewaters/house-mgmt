@@ -3,8 +3,10 @@ Recurring Task Service Layer
 Following Best-practices.md: API → Service → DAL separation
 """
 from typing import List, Optional
-from models.recurring_task import RecurringTaskCreate, RecurringTaskModel
+from models.recurring_task import HOUSE, RecurringTaskCreate, RecurringTaskModel
+from models.task_form import TaskForm
 from datetime import datetime, timezone
+from dal.family_member_dal import FamilyMemberDAL
 from dal.recurring_task_dal import RecurringTaskDAL
 from services.daily_task_generation_service import DailyTaskGenerationService
 from utils.logging import log_info, log_error
@@ -105,6 +107,26 @@ class RecurringTaskService:
                 task_name=task_data.task_name
             )
             raise RuntimeError("Failed to create recurring task") from e
+    
+    def create_from_form(self, form: TaskForm) -> List[RecurringTaskModel]:
+        """
+        Create a separate task for each person on the form. Either all are saved or none,
+        so trying again after a failure cannot make duplicates.
+        
+        Raises:
+            ValueError: If someone on the form is not a family member
+            RuntimeError: For database errors
+        """
+        if form.assignees != [HOUSE]:
+            known = {member.member_id for member in FamilyMemberDAL(self._dal.table_name).get_all_family_members()}
+            if not known.issuperset(form.assignees):
+                raise ValueError("Family member not found")
+        
+        created = self._dal.create_recurring_tasks(form.to_recurring_tasks())
+        for task in created:
+            self._update_todays_tasks(None, task)
+        log_info("recurring_task_service_create_from_form_completed", count=len(created))
+        return created
     
     def get_recurring_task_by_id(self, task_id: str) -> Optional[RecurringTaskModel]:
         """

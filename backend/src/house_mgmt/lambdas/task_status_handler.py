@@ -76,6 +76,12 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         except Exception as create_error:
             log_error("task_status_create_missing_error", error=str(create_error), request_id=request_id)
         
+        try:
+            removed_count = DailyTaskGenerationService(table_name=table_name).remove_finished_one_time_tasks(now)
+            log_info("task_status_one_time_tasks_removed", removed_count=removed_count, request_id=request_id)
+        except Exception as remove_error:
+            log_error("task_status_remove_one_time_error", error=str(remove_error), request_id=request_id)
+        
         # Update pending tasks to overdue
         pending_to_overdue_count = update_pending_to_overdue(daily_dal, now, request_id)
         

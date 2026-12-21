@@ -101,13 +101,13 @@ def test_create_recurring_task_empty_name():
 
 
 def test_create_recurring_task_name_too_long():
-    """Test validation error when task name exceeds 30 characters"""
+    """Test validation error when task name exceeds 60 characters"""
     from models.recurring_task import RecurringTaskCreate
     
     # Act & Assert - Pydantic validation should catch this
     with pytest.raises(ValidationError) as exc_info:
         RecurringTaskCreate(
-            task_name="This task name is definitely too long for our validation rules",  # >30 chars
+            task_name="This task name is definitely too long for our validation rules",  # >60 chars
             assigned_to="member-uuid-123",
             frequency="Daily",
             due="Morning",
@@ -116,7 +116,7 @@ def test_create_recurring_task_name_too_long():
             status="Active"
         )
     
-    assert "30 characters" in str(exc_info.value)
+    assert "60 characters" in str(exc_info.value)
 
 
 def test_create_recurring_task_missing_assigned_to():

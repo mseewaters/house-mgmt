@@ -5,6 +5,7 @@ Following technical design schema: PK = "RECURRING", SK = "TASK#uuid"
 """
 import boto3
 import os
+import uuid
 from typing import List, Optional, Dict
 from datetime import datetime, timezone
 from botocore.exceptions import ClientError
@@ -57,31 +58,8 @@ class RecurringTaskDAL:
             RuntimeError: If unexpected error occurs
         """
         try:
-            import uuid
-            
-            # Generate UTC timestamps (Best-practices.md requirement)
-            now = datetime.now(timezone.utc)
-            task_id = str(uuid.uuid4())
-            
-            # Create DynamoDB item following technical design schema
-            item = {
-                'PK': 'RECURRING',
-                'SK': f'TASK#{task_id}',
-                'GSI1PK': f'MEMBER#{task_data.assigned_to}',  # ADD THIS LINE
-                'GSI1SK': f'RECURRING#{task_id}',             # ADD THIS LINE
-                'entity_type': 'recurring_task',
-                'task_id': task_id,
-                'task_name': task_data.task_name,
-                'assigned_to': task_data.assigned_to,
-                'frequency': task_data.frequency,
-                'due': task_data.due,
-                'overdue_when': task_data.overdue_when,
-                'keep_days': resolve_keep_days(task_data.frequency, task_data.keep_days),
-                'category': task_data.category,
-                'status': task_data.status,
-                'created_at': now.isoformat(),
-                'updated_at': now.isoformat()
-            }
+            item = self._new_item(task_data, datetime.now(timezone.utc))
+            task_id = item['task_id']
             
             # Store in DynamoDB or fallback to in-memory
             if self.use_dynamodb:
@@ -99,20 +77,7 @@ class RecurringTaskDAL:
                     task_id=task_id
                 )
             
-            # Create return model with proper datetime objects
-            result = RecurringTaskModel(
-                task_id=task_id,
-                task_name=task_data.task_name,
-                assigned_to=task_data.assigned_to,
-                frequency=task_data.frequency,
-                due=task_data.due,
-                overdue_when=task_data.overdue_when,
-                keep_days=task_data.keep_days,
-                category=task_data.category,
-                status=task_data.status,
-                created_at=now,
-                updated_at=now
-            )
+            result = self._item_to_model(item)
             
             # Structured logging (Best-practices.md requirement)
             log_info(
@@ -136,6 +101,54 @@ class RecurringTaskDAL:
                 table_name=self.table_name
             )
             raise RuntimeError("An error occurred while creating the recurring task")
+    
+    def create_recurring_tasks(self, tasks: List[RecurringTaskCreate]) -> List[RecurringTaskModel]:
+        """Create several recurring tasks together: either all are saved or none"""
+        now = datetime.now(timezone.utc)
+        items = [self._new_item(task, now) for task in tasks]
+        try:
+            if self.use_dynamodb:
+                self.table.meta.client.transact_write_items(
+                    TransactItems=[{'Put': {'TableName': self.table_name, 'Item': item}} for item in items])
+            else:
+                self._stored_tasks.update({item['task_id']: item for item in items})
+        except Exception as e:
+            log_error("Failed to create recurring tasks", error=str(e), count=len(items))
+            raise RuntimeError("An error occurred while creating the recurring tasks") from e
+        return [self._item_to_model(item) for item in items]
+    
+    def _new_item(self, task_data: RecurringTaskCreate, now: datetime) -> Dict:
+        """DynamoDB item following technical design schema"""
+        task_id = str(uuid.uuid4())
+        return {
+            'PK': 'RECURRING',
+            'SK': f'TASK#{task_id}',
+            'GSI1SK': f'RECURRING#{task_id}',
+            'entity_type': 'recurring_task',
+            'task_id': task_id,
+            'created_at': now.isoformat(),
+            **self._editable_fields(task_data, now)
+        }
+    
+    @staticmethod
+    def _editable_fields(task_data: RecurringTaskCreate, now: datetime) -> Dict:
+        """Everything that is saved both when a task is created and when it is edited"""
+        return {
+            'GSI1PK': f'MEMBER#{task_data.assigned_to}',
+            'task_name': task_data.task_name,
+            'assigned_to': task_data.assigned_to,
+            'frequency': task_data.frequency,
+            'due': task_data.due,
+            'every': task_data.every,
+            'unit': task_data.unit,
+            'start_date': task_data.start_date.isoformat() if task_data.start_date else None,
+            'time_of_day': task_data.time_of_day,
+            'overdue_when': task_data.overdue_when,
+            'keep_days': resolve_keep_days(task_data.frequency, task_data.keep_days),
+            'category': task_data.category,
+            'status': task_data.status,
+            'updated_at': now.isoformat()
+        }
     
     def get_recurring_task_by_id(self, task_id: str) -> Optional[RecurringTaskModel]:
         """
@@ -256,6 +269,10 @@ class RecurringTaskDAL:
             assigned_to=item['assigned_to'],
             frequency=item['frequency'],
             due=item['due'],
+            every=item.get('every'),
+            unit=item.get('unit'),
+            start_date=item.get('start_date'),
+            time_of_day=item.get('time_of_day'),
             overdue_when=item['overdue_when'],
             keep_days=item.get('keep_days'),
             category=item['category'],
@@ -293,65 +310,20 @@ class RecurringTaskDAL:
             if existing_task is None:
                 raise ValueError(f"Recurring task not found: {task_id}")
             
-            # Prepare update data with new timestamp
-            now = datetime.now(timezone.utc)
+            fields = self._editable_fields(task_data, datetime.now(timezone.utc))
             
-            # Build update expression
-            update_expression = """
-                SET task_name = :task_name,
-                    assigned_to = :assigned_to,
-                    frequency = :frequency,
-                    due = :due,
-                    overdue_when = :overdue_when,
-                    keep_days = :keep_days,
-                    category = :category,
-                    #status = :status,
-                    updated_at = :updated_at
-            """
-            
-            expression_attribute_names = {
-                "#status": "status"  # 'status' is a reserved word in DynamoDB
-            }
-            
-            expression_attribute_values = {
-                ":task_name": task_data.task_name,
-                ":assigned_to": task_data.assigned_to,
-                ":frequency": task_data.frequency,
-                ":due": task_data.due,
-                ":overdue_when": task_data.overdue_when,
-                ":keep_days": resolve_keep_days(task_data.frequency, task_data.keep_days),
-                ":category": task_data.category,
-                ":status": task_data.status,
-                ":updated_at": now.isoformat()
-            }
-            
-            # Perform the update
+            # Names are aliased because some, such as 'status', are reserved words in DynamoDB
             response = self.table.update_item(
                 Key={
                     'PK': 'RECURRING',
                     'SK': f'TASK#{task_id}'
                 },
-                UpdateExpression=update_expression,
-                ExpressionAttributeNames=expression_attribute_names,
-                ExpressionAttributeValues=expression_attribute_values,
+                UpdateExpression='SET ' + ', '.join(f'#{name} = :{name}' for name in fields),
+                ExpressionAttributeNames={f'#{name}': name for name in fields},
+                ExpressionAttributeValues={f':{name}': value for name, value in fields.items()},
                 ReturnValues='ALL_NEW'
             )
-            
-            # Transform response to RecurringTaskModel
-            updated_item = response['Attributes']
-            return RecurringTaskModel(
-                task_id=updated_item['task_id'],
-                task_name=updated_item['task_name'],
-                assigned_to=updated_item['assigned_to'],
-                frequency=updated_item['frequency'],
-                due=updated_item['due'],
-                overdue_when=updated_item['overdue_when'],
-                keep_days=updated_item.get('keep_days'),
-                category=updated_item['category'],
-                status=updated_item['status'],
-                created_at=datetime.fromisoformat(updated_item['created_at'].replace('Z', '+00:00')),
-                updated_at=datetime.fromisoformat(updated_item['updated_at'].replace('Z', '+00:00'))
-            )
+            return self._item_to_model(response['Attributes'])
             
         except self.table.meta.client.exceptions.ClientError as e:
             if e.response['Error']['Code'] == 'ConditionalCheckFailedException':

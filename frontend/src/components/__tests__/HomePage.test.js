@@ -68,6 +68,16 @@ describe('HomePage left open', () => {
     expect(wrapper.findAll('.task-item')).toHaveLength(1)
   })
 
+  it('lists any time tasks before the morning, but after late ones', async () => {
+    apiService.getDailyTasks.mockResolvedValue([
+      pill('2026-12-21', { task_id: '1', task_name: 'Pills' }),
+      pill('2026-12-21', { task_id: '2', task_name: 'Vacuum', due_time: 'Anytime' }),
+      pill('2026-12-19', { task_id: '3', task_name: 'Litter', due_time: 'Evening' }),
+    ])
+    await open()
+    expect(wrapper.findAll('.task-item').map((t) => t.text().match(/Pills|Vacuum|Litter/)[0])).toEqual(['Litter', 'Vacuum', 'Pills'])
+  })
+
   it('says how late a carried-over chore is', async () => {
     apiService.getDailyTasks.mockResolvedValue([pill('2026-12-18', { task_name: 'Litter', days_late: 2 })])
     await open()

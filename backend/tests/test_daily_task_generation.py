@@ -276,8 +276,8 @@ def test_monthly_task_valid_day_range():
 
 
 @mock_aws
-def test_monthly_task_invalid_day_range_rejected():
-    """Test monthly tasks with invalid day range (>28) are rejected"""
+def test_monthly_task_invalid_day_rejected():
+    """Test monthly tasks with an impossible day are rejected"""
     # Arrange
     dynamodb = boto3.resource('dynamodb', region_name='us-east-1')
     table_name = 'house-mgmt-test'
@@ -299,12 +299,12 @@ def test_monthly_task_invalid_day_range_rejected():
     
     recurring_dal = RecurringTaskDAL(table_name=table_name)
     
-    # Create monthly task for invalid day (30th - not allowed per business rule)
+    # Create monthly task for an impossible day
     invalid_monthly_task = RecurringTaskCreate(
         task_name="Invalid monthly task",
         assigned_to="member-uuid-123",
         frequency="Monthly",
-        due="30",  # Invalid - must be 1-28
+        due="32",  # Invalid - must be 1-31
         overdue_when="1 day",
         category="Other",
         status="Active"
@@ -318,7 +318,7 @@ def test_monthly_task_invalid_day_range_rejected():
     # Act - Even on 30th of month, should not generate
     tasks = generation_service.generate_daily_tasks_for_date("2024-08-30")
     
-    # Assert - Should reject task with invalid day range
+    # Assert - Should reject task with invalid day
     assert len(tasks) == 0
 
 

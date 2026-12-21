@@ -193,7 +193,7 @@
               v-model="taskForm.task_name" 
               type="text" 
               required 
-              maxlength="30"
+              maxlength="60"
               placeholder="Enter task name"
             />
           </div>

@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from models.recurring_task import RecurringTaskCreate, RecurringTaskModel
+from models.task_form import TaskForm
 from services.recurring_task_service import RecurringTaskService
 from utils.logging import log_info, log_error
 
@@ -81,6 +82,29 @@ async def create_recurring_task(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An error occurred while creating the recurring task"
+        )
+
+
+@router.post("/tasks", status_code=status.HTTP_201_CREATED)
+async def create_tasks(request: Request, form: TaskForm) -> List[RecurringTaskModel]:
+    """
+    Create a one-time or repeating task for one or more people, or for House.
+    Each person gets a separate task.
+    
+    Raises:
+        HTTPException: 422 for validation errors, 500 for internal errors
+    """
+    correlation_id = getattr(request.state, 'correlation_id', None)
+    try:
+        return recurring_task_service.create_from_form(form)
+    except ValueError as e:
+        log_error("create_tasks_validation_error", error=str(e), correlation_id=correlation_id)
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+    except Exception as e:
+        log_error("create_tasks_internal_error", error=str(e), error_type=type(e).__name__, correlation_id=correlation_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An error occurred while creating the task"
         )
 
 
