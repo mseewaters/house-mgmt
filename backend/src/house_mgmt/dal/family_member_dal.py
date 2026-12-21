@@ -32,6 +32,9 @@ class FamilyMemberDAL:
             self.use_dynamodb = True
             log_info("DynamoDB connection established", table_name=self.table_name)
         except Exception as e:
+            # Deployed, an empty in-memory store would look like "nothing to do"
+            if os.getenv('AWS_LAMBDA_FUNCTION_NAME'):
+                raise RuntimeError("Database is not available") from e
             # Fall back to in-memory storage
             self.use_dynamodb = False
             self._stored_members = {}

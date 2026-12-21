@@ -167,6 +167,7 @@
             </select>
           </div>
           
+          <p v-if="saveError" class="save-error" role="alert">{{ saveError }}</p>
           <div class="form-actions">
             <button type="button" class="cancel-btn" @click="closeFamilyModal">Cancel</button>
             <button type="submit" class="save-btn" :disabled="saving">
@@ -232,13 +233,12 @@
           </div>
           
           <div class="form-group">
-            <label>Overdue When</label>
-            <select v-model="taskForm.overdue_when" required>
-              <option value="">Select overdue timing</option>
-              <option value="Immediate">Immediate</option>
-              <option value="1 hour">1 hour</option>
-              <option value="6 hours">6 hours</option>
-              <option value="1 day">1 day</option>
+            <label>Keep for</label>
+            <p v-if="taskForm.frequency === 'Daily'">Daily tasks expire at the end of the day.</p>
+            <select v-else v-model="taskForm.keep_days" required>
+              <option v-for="days in keepOptions" :key="days" :value="days">
+                {{ keepLabel(days) }}
+              </option>
             </select>
           </div>
           
@@ -264,6 +264,7 @@
             </select>
           </div>
           
+          <p v-if="saveError" class="save-error" role="alert">{{ saveError }}</p>
           <div class="form-actions">
             <button type="button" class="cancel-btn" @click="closeTaskModal">Cancel</button>
             <button type="submit" class="save-btn" :disabled="saving">
@@ -287,6 +288,7 @@
           <p class="warning-text">This action cannot be undone.</p>
         </div>
         
+        <p v-if="saveError" class="save-error" role="alert">{{ saveError }}</p>
         <div class="form-actions">
           <button type="button" class="cancel-btn" @click="closeDeleteModal">Cancel</button>
           <button type="button" class="delete-btn" @click="confirmDelete" :disabled="saving">
@@ -308,6 +310,7 @@ const store = useHouseStore()
 // State
 const activeTab = ref('family')
 const saving = ref(false)
+const saveError = ref('')
 
 // Family Member Modal
 const showFamilyModal = ref(false)
@@ -327,7 +330,7 @@ const taskForm = ref({
   assigned_to: '',
   frequency: '',
   due: '',
-  overdue_when: '',
+  keep_days: 0,
   category: '',
   status: 'Active'
 })
@@ -336,6 +339,17 @@ const taskForm = ref({
 const showDeleteModal = ref(false)
 const deleteTarget = ref(null)
 const deleteType = ref('') // 'family' or 'task'
+
+// How long an unfinished task stays on the screen after its due date
+const suggestedKeepDays = { Weekly: 3, Monthly: 7 }
+const keepOptions = computed(() =>
+  // Includes the task's own value, in case it was set to something not in the list
+  [...new Set([0, 1, 2, 3, 5, 7, 14, taskForm.value.keep_days])].sort((a, b) => a - b),
+)
+const keepLabel = (days) => {
+  if (days === 0) return 'Until the end of that day'
+  return days === 1 ? '1 day' : `${days} days`
+}
 
 // Computed
 const dueOptions = computed(() => {
@@ -352,6 +366,15 @@ const dueOptions = computed(() => {
 })
 
 // Helper functions
+// The server's reason for refusing, or a general message if it could not be reached
+function describeError(error) {
+  const detail = error.response?.data?.detail
+  if (Array.isArray(detail)) {
+    return detail.map(({ loc, msg }) => `${loc.at(-1)}: ${msg}`.replaceAll('_', ' ')).join('. ')
+  }
+  return detail || "That didn't work. Check the connection and try again."
+}
+
 function getPersonClass(memberId) {
   const member = store.familyMembers.find(m => m.member_id === memberId)
   if (!member) return 'person-unknown'
@@ -374,6 +397,7 @@ function getAssignedMemberName(memberId) {
 
 function updateDueOptions() {
   taskForm.value.due = '' // Reset due when frequency changes
+  taskForm.value.keep_days = suggestedKeepDays[taskForm.value.frequency] ?? 0
 }
 
 function onMemberTypeChange() {
@@ -408,12 +432,14 @@ function deleteFamilyMember(member) {
 }
 
 function closeFamilyModal() {
+  saveError.value = ''
   showFamilyModal.value = false
   editingFamilyMember.value = null
 }
 
 async function saveFamilyMember() {
   saving.value = true
+  saveError.value = ''
   try {
     // Clean the form data - remove pet_type for Person members
     const submitData = { ...familyForm.value }
@@ -435,7 +461,7 @@ async function saveFamilyMember() {
   } catch (error) {
     console.error('❌ Failed to save family member:', error)
     console.error('❌ Error details:', error.response?.data)
-    // TODO: Show error message to user
+    saveError.value = describeError(error)
   } finally {
     saving.value = false
   }
@@ -449,7 +475,7 @@ function addRecurringTask() {
     assigned_to: '',
     frequency: '',
     due: '',
-    overdue_when: '',
+    keep_days: 0,
     category: '',
     status: 'Active'
   }
@@ -469,12 +495,14 @@ function deleteRecurringTask(task) {
 }
 
 function closeTaskModal() {
+  saveError.value = ''
   showTaskModal.value = false
   editingRecurringTask.value = null
 }
 
 async function saveRecurringTask() {
   saving.value = true
+  saveError.value = ''
   try {
     if (editingRecurringTask.value) {
       await store.updateRecurringTask(editingRecurringTask.value.task_id, taskForm.value)
@@ -486,7 +514,7 @@ async function saveRecurringTask() {
     closeTaskModal()
   } catch (error) {
     console.error('❌ Failed to save recurring task:', error)
-    // TODO: Show error message to user
+    saveError.value = describeError(error)
   } finally {
     saving.value = false
   }
@@ -494,6 +522,7 @@ async function saveRecurringTask() {
 
 // Delete Actions
 function closeDeleteModal() {
+  saveError.value = ''
   showDeleteModal.value = false
   deleteTarget.value = null
   deleteType.value = ''
@@ -501,6 +530,7 @@ function closeDeleteModal() {
 
 async function confirmDelete() {
   saving.value = true
+  saveError.value = ''
   try {
     if (deleteType.value === 'family') {
       await store.deleteFamilyMember(deleteTarget.value.member_id)
@@ -512,7 +542,7 @@ async function confirmDelete() {
     closeDeleteModal()
   } catch (error) {
     console.error('❌ Failed to delete:', error)
-    // TODO: Show error message to user
+    saveError.value = describeError(error)
   } finally {
     saving.value = false
   }
@@ -917,5 +947,11 @@ onMounted(async () => {
 .delete-modal .delete-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.save-error {
+  color: var(--accent-red);
+  font-weight: 600;
+  padding: 0 20px;
 }
 </style>

@@ -17,8 +17,10 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { computed, watch } from 'vue'
 import { useHouseStore } from '../stores/house.js'
+import { useNow } from '../composables/useNow.js'
+import { usePolling } from '../composables/usePolling.js'
 import WeatherSidebar from '../components/WeatherSidebar.vue'
 import TabNavigation from '../components/TabNavigation.vue'
 
@@ -26,6 +28,8 @@ import TabNavigation from '../components/TabNavigation.vue'
 import ActivitiesView from '../components/ActivitiesView.vue'
 import MealsView from '../components/MealsView.vue'
 import AdminView from '../components/AdminView.vue'
+
+const REFRESH_MINUTES = 5
 
 // Store
 const store = useHouseStore()
@@ -43,26 +47,13 @@ const currentTabComponent = computed(() => {
   return tabComponents[store.activeTab] || ActivitiesView
 })
 
-// Lifecycle
-onMounted(async () => {
-  console.log('🏠 HomePage mounted - initializing data...')
-  
-  // Start time updates
-  const timeInterval = setInterval(() => {
-    store.updateDateTime()
-  }, 60000) // Update every minute
-  
-  // Store cleanup function
-  onUnmounted(() => {
-    clearInterval(timeInterval)
-  })
-    
-  // Initialize store data
+// This page stays open for days, so it refreshes itself. A failed refresh keeps the last list.
+const now = useNow()
+watch(now, () => store.updateDateTime(), { immediate: true })
+usePolling(now, REFRESH_MINUTES, async () => {
   await store.initializeData()
-
-  console.log('✅ HomePage ready!')
+  return !Object.values(store.errors).some(Boolean)
 })
-
 </script>
 
 <style scoped>

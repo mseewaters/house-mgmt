@@ -1,0 +1,68 @@
+/* Main app tokens. Same palette as the clock. Everything sits under .house. */
+.house {
+  /* 1 design pixel, scaled so the 1280 x 800 design fits any landscape screen */
+  --u: min(calc(100vw / 1280), calc(100vh / 800));
+  /* TUNE ON THE TABLET: 1 = as designed */
+  --type-scale: 1;
+  --t: calc(var(--u) * var(--type-scale));
+
+  --ground: #f5f3e9;
+  --surface: #ffffff;
+  --ink: #26332b;
+  --muted: #55635a;
+  --sage: #5f7564;
+  --sage-deep: #4c6152;
+  --sage-soft: #e3e7da;
+  --sage-house: #dde3d3;
+  --done-bg: #e6eadd;
+  --line: #e3e7da;
+  --ring: #8a9a8b;
+  --alert: #8c2438;
+  --on-dark: #f6f4ea;
+
+  --wx-cloud: #f6f4ea; --wx-shade: #cbd6c8; --wx-rain: #b4d2e0; --wx-sun: #f1dc9a; --wx-moon: #f6f4ea;
+
+  box-sizing: border-box;
+  font-family: 'Outfit Variable', Outfit, 'Segoe UI', sans-serif;
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--ground);
+}
+.house *, .house *::before, .house *::after { box-sizing: border-box; }
+.house button, .house input { font: inherit; color: inherit; }
+.house button { border: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.house :focus-visible { outline: calc(3 * var(--u)) solid var(--sage); outline-offset: calc(2 * var(--u)); }
+.house .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Icon colors by member. Unknown members get the default pair. */
+.house .face { --icon-bg: #4c6152; --icon-hair: #26332b; --icon-face: #f6f4ea; --icon-eye: var(--icon-hair); flex: none; display: block; }
+.house .face[data-member='bob'] { --icon-bg: #4a6189; --icon-hair: #1f2c44; }
+.house .face[data-member='marjorie'] { --icon-bg: #5c7a5f; --icon-hair: #263a2b; }
+.house .face[data-member='layla'] { --icon-bg: #4f7a92; --icon-hair: #203f50; }
+.house .face[data-member='lucy'] { --icon-bg: #76608e; --icon-hair: #38294a; }
+.house .face[data-member='sadie'] { --icon-bg: #6b7378; --icon-hair: #33393d; }
+
+/* Shared buttons */
+.house .btn { height: calc(60 * var(--u)); padding: 0 calc(26 * var(--u)); border-radius: calc(16 * var(--u)); font-size: calc(24 * var(--t)); white-space: nowrap; }
+.house .btn-primary { background: var(--sage-deep); color: var(--on-dark); }
+.house .btn-primary:disabled { background: var(--ring); cursor: default; }
+.house .btn-small { height: calc(52 * var(--u)); padding: 0 calc(18 * var(--u)); border-radius: calc(13 * var(--u)); font-size: calc(20 * var(--t)); white-space: nowrap; }
+.house .btn-soft { background: var(--sage-soft); }
+.house .btn-danger { color: var(--alert); }
+
+/* Admin: sub-tabs and tables, for both Family members and Recurring tasks */
+.house .subtabs { display: flex; align-items: center; gap: calc(34 * var(--u)); padding-left: calc(4 * var(--u)); font-size: calc(28 * var(--t)); }
+.house .subtabs button { height: calc(56 * var(--u)); padding: 0; border-bottom: calc(4 * var(--u)) solid transparent; color: #5d6b61; }
+.house .subtabs button[aria-current='page'] { font-weight: 600; color: var(--ink); border-color: var(--sage); }
+.house .subtabs .btn { margin-left: auto; height: calc(60 * var(--u)); padding: 0 calc(26 * var(--u)); border: 0; color: var(--on-dark); font-size: calc(24 * var(--t)); }
+.house .table-wrap { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; border-radius: calc(22 * var(--u)); }
+.house .table { width: 100%; border-collapse: separate; border-spacing: 0; overflow: clip; border-radius: calc(22 * var(--u)); background: var(--surface); text-align: left; }
+.house .table th, .house .table td { padding: 0 calc(12 * var(--u)) 0 0; border-bottom: calc(1.5 * var(--u)) solid var(--line); }
+.house .table thead th { height: calc(54 * var(--u)); font-size: calc(20 * var(--t)); font-weight: 500; color: var(--muted); }
+.house .table tbody th { height: calc(var(--row, 72) * var(--u)); font-size: calc(26 * var(--t)); font-weight: 500; }
+.house .table tbody td { font-size: calc(23 * var(--t)); font-weight: 400; }
+.house .table tr > :first-child { padding-left: calc(24 * var(--u)); }
+.house .table tr > :last-child { padding-right: calc(20 * var(--u)); }
+.house .table tbody tr:last-child > * { border-bottom: 0; }
+.house .table .who { display: flex; align-items: center; gap: calc(14 * var(--u)); }
+.house .table .actions { display: flex; justify-content: flex-end; gap: calc(10 * var(--u)); }

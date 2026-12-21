@@ -4,7 +4,9 @@ Following Best-practices.md: API → Service → DAL separation
 """
 from typing import List, Optional
 from models.recurring_task import RecurringTaskCreate, RecurringTaskModel
+from datetime import datetime, timezone
 from dal.recurring_task_dal import RecurringTaskDAL
+from services.daily_task_generation_service import DailyTaskGenerationService
 from utils.logging import log_info, log_error
 
 
@@ -27,6 +29,26 @@ class RecurringTaskService:
             dal: Recurring task DAL instance (defaults to new instance)
         """
         self._dal = dal or RecurringTaskDAL()
+    
+    def _update_todays_tasks(
+        self,
+        before: Optional[RecurringTaskModel],
+        after: Optional[RecurringTaskModel]
+    ) -> None:
+        """
+        Show a new, edited or deleted recurring task on today's list right away.
+        The change itself is already saved, so a failure here is logged, not raised.
+        The hourly job adds anything still missing.
+        """
+        try:
+            service = DailyTaskGenerationService(table_name=self._dal.table_name)
+            now = datetime.now(timezone.utc)
+            if before:
+                service.apply_definition_change(before, after, now)
+            elif after and after.status == "Active":
+                service.create_missing_tasks(now, only=after)
+        except Exception as e:
+            log_error("Failed to update today's tasks", error=str(e), task_id=(after or before).task_id)
     
     def create_recurring_task(self, task_data: RecurringTaskCreate) -> RecurringTaskModel:
         """
@@ -55,6 +77,7 @@ class RecurringTaskService:
             
             # Delegate to DAL
             result = self._dal.create_recurring_task(task_data)
+            self._update_todays_tasks(None, result)
             
             log_info(
                 "recurring_task_service_create_completed",
@@ -198,6 +221,7 @@ class RecurringTaskService:
             
             # Update via DAL
             updated_task = self._dal.update_recurring_task(task_id, task_data)
+            self._update_todays_tasks(existing_task, updated_task)
             
             log_info(
                 "recurring_task_service_update_success",
@@ -246,16 +270,13 @@ class RecurringTaskService:
             
             # Delete via DAL
             self._dal.delete_recurring_task(task_id)
+            self._update_todays_tasks(existing_task, None)
             
             log_info(
                 "recurring_task_service_delete_success",
                 task_id=task_id,
                 task_name=existing_task.task_name
             )
-            
-            # Note: For MVP, we're not cleaning up associated daily task instances
-            # This preserves audit trail and completion history
-            # Future enhancement could add cascade deletion or archiving
             
         except ValueError:
             # Re-raise validation errors

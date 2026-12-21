@@ -13,8 +13,10 @@ const family = ['Sadie', 'Lucy', 'Bob', 'Layla', 'Marjorie'].map((name) => ({
   member_id: `uuid-${name}`,
   name,
 }))
-const task = (name, due_time, status = 'Pending') => ({
+const dueHour = { Morning: 12, Afternoon: 18, Evening: 23 }
+const task = (name, due_time, status = 'Pending', day = 21) => ({
   task_name: 'Task', assigned_to: `uuid-${name}`, due_time, status,
+  overdue_at: new Date(2026, 11, day, dueHour[due_time]).toISOString(),
 })
 const unix = (h, m) => new Date(2026, 11, 21, h, m).getTime() / 1000
 const weather = (overrides = {}) => ({
@@ -102,6 +104,13 @@ describe('ClockPage overdue counts', () => {
     expect(badges()).toEqual({ ...nobody, Bob: '2', Sadie: '1' })
     expect(Object.keys(badges())).toEqual(['Bob', 'Marjorie', 'Layla', 'Lucy', 'Sadie'])
     expect(notice()).toBe('')
+  })
+
+  it('counts a chore left from an earlier day, even before noon', async () => {
+    setTime(8)
+    apiService.getDailyTasks.mockResolvedValue([task('Marjorie', 'Morning', 'Pending', 19), task('Bob', 'Morning')])
+    await open()
+    expect(badges()).toEqual({ ...nobody, Marjorie: '1' })
   })
 
   it('adds a badge when noon passes, without waiting for a refresh', async () => {

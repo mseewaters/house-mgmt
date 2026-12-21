@@ -11,6 +11,7 @@ from models.daily_task import DailyTaskModel
 from services.daily_task_generation_service import DailyTaskGenerationService
 from dal.daily_task_dal import DailyTaskDAL
 from utils.logging import log_info, log_error
+from utils.schedule import KITCHEN_TZ
 
 router = APIRouter(prefix="/api/daily-tasks", tags=["daily-tasks"])
 
@@ -19,6 +20,8 @@ router = APIRouter(prefix="/api/daily-tasks", tags=["daily-tasks"])
 async def get_daily_tasks(date_param: Optional[str] = Query(None, alias="date")):
     """
     Get daily tasks for today or specific date
+    
+    Today includes unfinished chores from earlier days that have not expired.
     
     Query Parameters:
         date: Optional date in YYYY-MM-DD format. If not provided, returns today's tasks
@@ -31,6 +34,9 @@ async def get_daily_tasks(date_param: Optional[str] = Query(None, alias="date"))
         500: Internal server error
     """
     try:
+        now = datetime.now(timezone.utc)
+        today = now.astimezone(KITCHEN_TZ).date().isoformat()
+        
         # Determine target date
         if date_param:
             # Validate date format
@@ -50,8 +56,7 @@ async def get_daily_tasks(date_param: Optional[str] = Query(None, alias="date"))
                     detail="Invalid date format. Expected YYYY-MM-DD"
                 )
         else:
-            # Default to today - using fixed date for testing consistency
-            target_date = "2024-08-02"  # TODO: Use date.today().isoformat() in production
+            target_date = today
         
         log_info(
             "daily_tasks_get_started",
@@ -60,8 +65,10 @@ async def get_daily_tasks(date_param: Optional[str] = Query(None, alias="date"))
         )
         
         # Get daily tasks for the date
-        daily_dal = DailyTaskDAL()
-        tasks = daily_dal.get_daily_tasks_by_date(target_date)
+        if target_date == today:
+            tasks = DailyTaskGenerationService().get_tasks_for_screen(now)
+        else:
+            tasks = DailyTaskDAL().get_daily_tasks_by_date(target_date)
         
         log_info(
             "daily_tasks_retrieved_successfully", 

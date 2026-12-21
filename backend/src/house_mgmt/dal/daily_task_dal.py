@@ -5,12 +5,13 @@ Following technical design schema: PK = "DAILY#date", SK = "TASK#uuid"
 """
 import boto3
 import os
-import pytz
+import re
 from typing import List, Optional, Dict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from botocore.exceptions import ClientError
 from models.daily_task import DailyTaskCreate, DailyTaskModel
 from utils.logging import log_info, log_error
+from utils.schedule import KITCHEN_TZ, kitchen_midnight
 
 def calculate_due_time_in_timezone(task_date_kitchen, due_time_str):
     """
@@ -44,7 +45,6 @@ def calculate_due_time_in_timezone(task_date_kitchen, due_time_str):
         return next_day.replace(hour=2, minute=0, second=0, microsecond=0)
     else:
         # Try to parse specific time (e.g., "9:00 AM", "3:30 PM")
-        import re
         time_match = re.match(r'(\d{1,2}):?(\d{0,2})\s*(AM|PM)', due_time_str, re.IGNORECASE)
         if time_match:
             hours, minutes, period = time_match.groups()
@@ -81,6 +81,9 @@ class DailyTaskDAL:
             self.use_dynamodb = True
             log_info("DynamoDB connection established", table_name=self.table_name)
         except Exception as e:
+            # Deployed, an empty in-memory store would look like "nothing to do"
+            if os.getenv('AWS_LAMBDA_FUNCTION_NAME'):
+                raise RuntimeError("Database is not available") from e
             # Fall back to in-memory storage - ALWAYS create fresh instance
             self.use_dynamodb = False
             self._stored_tasks = {}  # Fresh dictionary for each DAL instance
@@ -88,142 +91,41 @@ class DailyTaskDAL:
     
     def create_daily_task(self, task_data: DailyTaskCreate) -> DailyTaskModel:
         """
-        Create daily task with DynamoDB persistence and UTC timestamps
+        Create a daily task. There is only ever one per recurring task and date, so if it
+        already exists it is returned unchanged.
         
         Args:
             task_data: Validated Pydantic daily task creation data
             
         Returns:
-            DailyTaskModel with generated ID and timestamps
+            The new or existing DailyTaskModel
             
         Raises:
-            ValueError: If validation fails
             RuntimeError: If unexpected error occurs
         """
         try:
-            import uuid
+            item = self._build_item(task_data)
             
-            # Generate UTC timestamps (Best-practices.md requirement)
-            now = datetime.now(timezone.utc)
-            task_id = str(uuid.uuid4())
-
-            # Calculate due time in kitchen timezone first
-            kitchen_tz = pytz.timezone('America/New_York')
-            
-            # Parse task date in kitchen timezone
-            task_date_local = datetime.strptime(task_data.date, '%Y-%m-%d')
-            task_date_kitchen = kitchen_tz.localize(task_date_local)
-            
-            # Calculate actual due time based on due_time
-            due_time_kitchen = calculate_due_time_in_timezone(
-                task_date_kitchen, 
-                task_data.due_time
-            )
-        
-            # Convert to UTC for storage
-            due_time_utc = due_time_kitchen.astimezone(timezone.utc)            
-            
-            # Calculate overdue and clear timestamps based on overdue_when
-            overdue_delta_hours = {
-                "Immediate": 0,
-                "1 hour": 1,
-                "6 hours": 6, 
-                "1 day": 24,
-                "3 days": 72,
-                "7 days": 168
-            }
-            
-            from datetime import timedelta
-            overdue_hours = overdue_delta_hours.get(task_data.overdue_when, 1)
-            overdue_at = due_time_utc + timedelta(hours=overdue_hours)
-            
-            # Calculate clear_at (next day at kitchen midnight = 5 AM UTC)
-            next_day_kitchen = task_date_kitchen + timedelta(days=1)
-            next_midnight_kitchen = next_day_kitchen.replace(hour=0, minute=0, second=0, microsecond=0)
-            clear_at = next_midnight_kitchen.astimezone(timezone.utc)
-
-            log_info(
-                "calculated_task_timestamps",
-                task_date=task_data.date,
-                due_time=task_data.due_time,
-                task_date_kitchen=task_date_kitchen.isoformat(),
-                due_time_kitchen=due_time_kitchen.isoformat(),
-                due_time_utc=due_time_utc.isoformat(),
-                overdue_at=overdue_at.isoformat(),
-                clear_at=clear_at.isoformat(),
-                overdue_when=task_data.overdue_when,
-                overdue_hours=overdue_hours
-            )
-            
-            # Create DynamoDB item following technical design schema
-            item = {
-                'PK': f'DAILY#{task_data.date}',
-                'SK': f'TASK#{task_id}',
-                'GSI1PK': f'MEMBER#{task_data.assigned_to}',
-                'GSI1SK': f'DAILY#{task_data.date}',
-                'entity_type': 'daily_task',
-                'task_id': task_id,
-                'task_name': task_data.task_name,
-                'assigned_to': task_data.assigned_to,
-                'recurring_task_id': task_data.recurring_task_id,
-                'date': task_data.date,
-                'due_time': task_data.due_time,
-                'status': task_data.status,
-                'category': task_data.category,
-                'overdue_when': task_data.overdue_when,
-                'completed_at': None,
-                'generated_at': now.isoformat(),
-                'overdue_at': overdue_at.isoformat(),
-                'clear_at': clear_at.isoformat(),
-                'created_at': now.isoformat(),
-                'updated_at': now.isoformat()
-            }
-            
-            # Store in DynamoDB or fallback to in-memory
             if self.use_dynamodb:
-                self.table.put_item(Item=item)
-                log_info(
-                    "Daily task stored in DynamoDB successfully",
-                    task_id=task_id,
-                    table_name=self.table_name
-                )
+                try:
+                    self.table.put_item(Item=item, ConditionExpression='attribute_not_exists(PK)')
+                except ClientError as e:
+                    if e.response['Error']['Code'] != 'ConditionalCheckFailedException':
+                        raise
+                    log_info("Daily task already exists", task_id=item['task_id'])
+                    item = self._get_item(item['date'], item['task_id'])
             else:
-                # Fall back to in-memory storage
-                self._stored_tasks[task_id] = item
-                log_info(
-                    "Daily task stored in memory (DynamoDB not available)",
-                    task_id=task_id
-                )
+                item = self._stored_tasks.setdefault(item['task_id'], item)
             
-            # Create return model with proper datetime objects
-            result = DailyTaskModel(
-                task_id=task_id,
-                task_name=task_data.task_name,
-                assigned_to=task_data.assigned_to,
-                recurring_task_id=task_data.recurring_task_id,
-                date=task_data.date,
-                due_time=task_data.due_time,
-                status=task_data.status,
-                category=task_data.category,
-                overdue_when=task_data.overdue_when,
-                completed_at=None,
-                generated_at=now,
-                overdue_at=overdue_at,
-                clear_at=clear_at,
-                created_at=now,
-                updated_at=now
-            )
-            
-            # Structured logging (Best-practices.md requirement)
             log_info(
-                "Daily task created successfully",
-                task_id=task_id,
-                task_name=task_data.task_name,
-                assigned_to=task_data.assigned_to,
-                date=task_data.date
+                "Daily task saved",
+                task_id=item['task_id'],
+                task_name=item['task_name'],
+                assigned_to=item['assigned_to'],
+                overdue_at=item['overdue_at'],
+                clear_at=item['clear_at']
             )
-            
-            return result
+            return self._item_to_model(item)
             
         except Exception as e:
             # Log full details, return generic message (Best-practices.md requirement)
@@ -233,6 +135,74 @@ class DailyTaskDAL:
                 task_name=task_data.task_name if task_data else None
             )
             raise RuntimeError("An error occurred while creating the daily task")
+    
+    def replace_open_task(self, task: DailyTaskModel, task_data: DailyTaskCreate) -> None:
+        """Apply an edited definition to a task that is not done. A finished task is left alone."""
+        item = {
+            **self._build_item(task_data),
+            'SK': f'TASK#{task.task_id}',
+            'task_id': task.task_id,
+            'generated_at': task.generated_at.isoformat(),
+            'created_at': task.created_at.isoformat()
+        }
+        self._write_unless_done(lambda condition: self.table.put_item(Item=item, **condition))
+    
+    def delete_open_task(self, task: DailyTaskModel) -> None:
+        """Remove a task that is not done. A finished task is kept as history."""
+        key = {'PK': f'DAILY#{task.date}', 'SK': f'TASK#{task.task_id}'}
+        self._write_unless_done(lambda condition: self.table.delete_item(Key=key, **condition))
+    
+    def _write_unless_done(self, write) -> None:
+        """Run a write that must lose to someone finishing the task at the same moment"""
+        try:
+            write({
+                'ConditionExpression': '#status <> :done',
+                'ExpressionAttributeNames': {'#status': 'status'},
+                'ExpressionAttributeValues': {':done': 'Completed'}
+            })
+        except ClientError as e:
+            if e.response['Error']['Code'] != 'ConditionalCheckFailedException':
+                raise
+    
+    def _build_item(self, task_data: DailyTaskCreate) -> Dict:
+        """DynamoDB item following technical design schema"""
+        now = datetime.now(timezone.utc).isoformat()
+        task_id = f'{task_data.date}_{task_data.recurring_task_id}'
+        task_date = datetime.strptime(task_data.date, '%Y-%m-%d')
+        
+        # Localize again after setting the hour, so days when the clocks change are right
+        due_at = calculate_due_time_in_timezone(KITCHEN_TZ.localize(task_date), task_data.due_time)
+        due_at = KITCHEN_TZ.localize(due_at.replace(tzinfo=None))
+        clear_at = kitchen_midnight(task_date.date() + timedelta(days=task_data.keep_days + 1))
+        
+        return {
+            'PK': f'DAILY#{task_data.date}',
+            'SK': f'TASK#{task_id}',
+            'GSI1PK': f'MEMBER#{task_data.assigned_to}',
+            'GSI1SK': f'DAILY#{task_data.date}',
+            'entity_type': 'daily_task',
+            'task_id': task_id,
+            'task_name': task_data.task_name,
+            'assigned_to': task_data.assigned_to,
+            'recurring_task_id': task_data.recurring_task_id,
+            'date': task_data.date,
+            'due_time': task_data.due_time,
+            'status': task_data.status,
+            'category': task_data.category,
+            'overdue_when': task_data.overdue_when,
+            'keep_days': task_data.keep_days,
+            'completed_at': None,
+            'generated_at': now,
+            'overdue_at': due_at.astimezone(timezone.utc).isoformat(),
+            'clear_at': clear_at.astimezone(timezone.utc).isoformat(),
+            'created_at': now,
+            'updated_at': now
+        }
+    
+    def _get_item(self, date: str, task_id: str) -> Optional[Dict]:
+        """Read one task by its full key"""
+        response = self.table.get_item(Key={'PK': f'DAILY#{date}', 'SK': f'TASK#{task_id}'})
+        return response.get('Item')
     
     def get_daily_task_by_id(self, task_id: str) -> Optional[DailyTaskModel]:
         """
@@ -245,9 +215,13 @@ class DailyTaskDAL:
             DailyTaskModel if found, None otherwise
         """
         try:
-            if self.use_dynamodb:
-                # Need to scan since we don't know the date (PK)
-                # This is not ideal but needed for get_by_id functionality
+            if self.use_dynamodb and re.match(r'\d{4}-\d{2}-\d{2}_', task_id):
+                # The id starts with the date, so the full key is known
+                item = self._get_item(task_id[:10], task_id)
+                if not item:
+                    return None
+            elif self.use_dynamodb:
+                # Older ids are a plain UUID without the date (PK), so these need a scan
                 items = []
                 scan_kwargs = {
                     'FilterExpression': 'task_id = :task_id',
@@ -323,8 +297,9 @@ class DailyTaskDAL:
             return [self._item_to_model(item) for item in items]
             
         except Exception as e:
+            # An empty list would look like "all caught up"
             log_error("Failed to retrieve daily tasks by date", error=str(e), date=date)
-            return []
+            raise RuntimeError("An error occurred while retrieving daily tasks") from e
     
     def update_daily_task_status(self, task_id: str, status: str, completed_at: Optional[datetime] = None) -> Optional[DailyTaskModel]:
         """
@@ -395,6 +370,7 @@ class DailyTaskDAL:
             status=item['status'],
             category=item['category'],
             overdue_when=item['overdue_when'],
+            keep_days=item.get('keep_days', 0),
             completed_at=datetime.fromisoformat(item['completed_at']) if item.get('completed_at') else None,
             generated_at=datetime.fromisoformat(item['generated_at']),
             overdue_at=datetime.fromisoformat(item['overdue_at']),

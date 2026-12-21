@@ -35,7 +35,7 @@
             </div>
             <div class="task-status">
               <span v-if="task.is_completed">Completed</span>
-              <span v-else-if="task.is_overdue">Overdue</span>
+              <span v-else-if="task.is_overdue">{{ task.overdue_message }}</span>
               <span v-else>{{ task.display_time }}</span>
             </div>
           </div>
@@ -84,7 +84,7 @@
               </div>
               <div class="task-status">
                 <span v-if="task.is_completed">Completed</span>
-                <span v-else-if="task.is_overdue">Overdue</span>
+                <span v-else-if="task.is_overdue">{{ task.overdue_message }}</span>
                 <span v-else>{{ task.display_time }}</span>
               </div>
             </div>
@@ -100,7 +100,6 @@
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
 import { useHouseStore } from '../stores/house.js'
 
 const store = useHouseStore()
@@ -130,16 +129,6 @@ async function toggleTaskCompletion(task) {
     console.error('❌ Failed to complete task:', error)
   }
 }
-
-// Load data on mount
-onMounted(async () => {
-  console.log('📱 ActivitiesView (Person-Oriented) mounted')
-  if (store.dailyTasks.length === 0) {
-    console.log('🔄 No tasks found, refreshing...')
-    await store.loadDailyTasks()
-  }
-  console.log(`📋 Activities ready - ${store.dailyTasks.length} tasks loaded`)
-})
 </script>
 
 <style scoped>

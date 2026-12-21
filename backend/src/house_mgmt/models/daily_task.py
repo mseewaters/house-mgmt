@@ -17,8 +17,9 @@ class DailyTaskCreate(BaseModel):
     date: str = Field(..., description="Task date (YYYY-MM-DD)")
     due_time: Literal["Morning", "Afternoon","Evening"] = Field(..., description="When task is due")
     status: Literal["Pending", "Completed", "Overdue", "Cleared", "Skipped"] = Field(..., description="Task status")
-    category: Literal["Medication", "Feeding", "Health", "Cleaning", "Other"] = Field(..., description="Task category")
-    overdue_when: Literal["Immediate", "1 hour", "6 hours", "1 day", "3 days", "7 days"] = Field(..., description="When task becomes overdue")
+    category: Literal["Medication", "Feeding", "Health", "Hygiene", "Cleaning", "Other"] = Field(..., description="Task category")
+    overdue_when: Literal["Immediate", "1 hour", "6 hours", "1 day", "3 days", "7 days"] = Field("Immediate", description="No longer used. Replaced by keep_days")
+    keep_days: int = Field(0, ge=0, description="Days to keep the task after its date if it is not done")
     
     @field_validator('task_name')
     @classmethod
@@ -82,6 +83,8 @@ class DailyTaskModel(BaseModel):
     status: str
     category: str
     overdue_when: str
+    keep_days: int = 0
+    days_late: int = 0  # worked out when tasks are read, not stored
     completed_at: Optional[datetime] = None
     generated_at: datetime
     overdue_at: datetime

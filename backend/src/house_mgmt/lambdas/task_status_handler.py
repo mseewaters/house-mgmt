@@ -8,6 +8,7 @@ import os
 from datetime import datetime, timezone
 from typing import Dict, Any, List
 from dal.daily_task_dal import DailyTaskDAL
+from services.daily_task_generation_service import DailyTaskGenerationService
 from utils.logging import log_info, log_error
 
 
@@ -66,6 +67,14 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             current_time=now.isoformat(),
             request_id=request_id
         )
+        
+        # Catch up if the nightly job failed or missed a task. A failure here must not
+        # stop the status updates below.
+        try:
+            created = DailyTaskGenerationService(table_name=table_name).create_missing_tasks(now)
+            log_info("task_status_missing_tasks_created", created_count=len(created), request_id=request_id)
+        except Exception as create_error:
+            log_error("task_status_create_missing_error", error=str(create_error), request_id=request_id)
         
         # Update pending tasks to overdue
         pending_to_overdue_count = update_pending_to_overdue(daily_dal, now, request_id)

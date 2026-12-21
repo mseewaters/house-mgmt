@@ -371,30 +371,11 @@ def test_monthly_task_invalid_format_rejected():
 
 @mock_aws
 def test_unknown_frequency_rejected():
-    """Test recurring tasks with unknown frequency are rejected"""
-    # This test would require creating a task with invalid frequency
-    # Since Pydantic validates frequency as Literal, we'd need to bypass validation
-    # For now, this tests the service's defensive programming
-    from services.daily_task_generation_service import DailyTaskGenerationService
+    """Test that unknown frequency values are never due"""
+    from datetime import date
+    from utils.schedule import latest_due_date
     
-    generation_service = DailyTaskGenerationService()
-    
-    # Create a mock recurring task with invalid frequency (bypassing Pydantic)
-    class MockRecurringTask:
-        def __init__(self):
-            self.task_id = "test-id"
-            self.task_name = "Test task"
-            self.frequency = "Yearly"  # Not in our supported list
-            self.due = "January"
-            self.status = "Active"
-    
-    mock_task = MockRecurringTask()
-    
-    # Act - Test _should_generate_task directly
-    result = generation_service._should_generate_task(mock_task, "Monday", 15)
-    
-    # Assert - Should reject unknown frequency
-    assert result is False
+    assert latest_due_date("Yearly", "Morning", date(2024, 8, 5)) is None
 
 
 def test_edge_case_date_formats():

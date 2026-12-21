@@ -8,9 +8,9 @@ import os
 from typing import List, Optional, Dict
 from datetime import datetime, timezone
 from botocore.exceptions import ClientError
-from boto3.dynamodb.conditions import Key
 from models.recurring_task import RecurringTaskCreate, RecurringTaskModel
 from utils.logging import log_info, log_error
+from utils.schedule import resolve_keep_days
 
 
 class RecurringTaskDAL:
@@ -34,6 +34,9 @@ class RecurringTaskDAL:
             self.use_dynamodb = True
             log_info("DynamoDB connection established", table_name=self.table_name)
         except Exception as e:
+            # Deployed, an empty in-memory store would look like "nothing to do"
+            if os.getenv('AWS_LAMBDA_FUNCTION_NAME'):
+                raise RuntimeError("Database is not available") from e
             # Fall back to in-memory storage
             self.use_dynamodb = False
             self._stored_tasks = {}
@@ -73,6 +76,7 @@ class RecurringTaskDAL:
                 'frequency': task_data.frequency,
                 'due': task_data.due,
                 'overdue_when': task_data.overdue_when,
+                'keep_days': resolve_keep_days(task_data.frequency, task_data.keep_days),
                 'category': task_data.category,
                 'status': task_data.status,
                 'created_at': now.isoformat(),
@@ -103,6 +107,7 @@ class RecurringTaskDAL:
                 frequency=task_data.frequency,
                 due=task_data.due,
                 overdue_when=task_data.overdue_when,
+                keep_days=task_data.keep_days,
                 category=task_data.category,
                 status=task_data.status,
                 created_at=now,
@@ -252,6 +257,7 @@ class RecurringTaskDAL:
             frequency=item['frequency'],
             due=item['due'],
             overdue_when=item['overdue_when'],
+            keep_days=item.get('keep_days'),
             category=item['category'],
             status=item['status'],
             created_at=created_at,
@@ -297,6 +303,7 @@ class RecurringTaskDAL:
                     frequency = :frequency,
                     due = :due,
                     overdue_when = :overdue_when,
+                    keep_days = :keep_days,
                     category = :category,
                     #status = :status,
                     updated_at = :updated_at
@@ -312,6 +319,7 @@ class RecurringTaskDAL:
                 ":frequency": task_data.frequency,
                 ":due": task_data.due,
                 ":overdue_when": task_data.overdue_when,
+                ":keep_days": resolve_keep_days(task_data.frequency, task_data.keep_days),
                 ":category": task_data.category,
                 ":status": task_data.status,
                 ":updated_at": now.isoformat()
@@ -338,6 +346,7 @@ class RecurringTaskDAL:
                 frequency=updated_item['frequency'],
                 due=updated_item['due'],
                 overdue_when=updated_item['overdue_when'],
+                keep_days=updated_item.get('keep_days'),
                 category=updated_item['category'],
                 status=updated_item['status'],
                 created_at=datetime.fromisoformat(updated_item['created_at'].replace('Z', '+00:00')),
@@ -363,6 +372,7 @@ class RecurringTaskDAL:
                     frequency=task_data.frequency,
                     due=task_data.due,
                     overdue_when=task_data.overdue_when,
+                keep_days=task_data.keep_days,
                     category=task_data.category,
                     status=task_data.status,
                     created_at=task.created_at,  # Keep original created_at
@@ -441,33 +451,8 @@ class RecurringTaskDAL:
 
 
     def _get_recurring_tasks_by_member_dynamodb(self, member_id: str) -> List[RecurringTaskModel]:
-        """Get member's recurring tasks from DynamoDB using GSI"""
-        try:
-            response = self.table.query(
-                IndexName='GSI1',
-                KeyConditionExpression=Key('GSI1PK').eq(f'MEMBER#{member_id}') & Key('GSI1SK').begins_with('RECURRING#')
-            )
-            
-            tasks = []
-            for item in response['Items']:
-                task = RecurringTaskModel(
-                    task_id=item['task_id'],
-                    task_name=item['task_name'],
-                    assigned_to=item['assigned_to'],
-                    frequency=item['frequency'],
-                    due=item['due'],
-                    overdue_when=item['overdue_when'],
-                    category=item['category'],
-                    status=item['status'],
-                    created_at=datetime.fromisoformat(item['created_at'].replace('Z', '+00:00')),
-                    updated_at=datetime.fromisoformat(item['updated_at'].replace('Z', '+00:00'))
-                )
-                tasks.append(task)
-            
-            return tasks
-            
-        except Exception as e:
-            raise Exception(f"Failed to query recurring tasks by member: {str(e)}")
+        """Get member's recurring tasks by their current owner. GSI1 still lists reassigned tasks under the old one."""
+        return [task for task in self.get_all_recurring_tasks() if task.assigned_to == member_id]
 
 
     def _get_recurring_tasks_by_member_memory(self, member_id: str) -> List[RecurringTaskModel]:

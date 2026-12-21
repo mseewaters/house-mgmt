@@ -48,7 +48,8 @@ def test_get_daily_tasks_for_today_success():
     
     # Generate daily tasks for today
     generation_service = DailyTaskGenerationService(table_name=table_name)
-    today_date = "2024-08-02"  # Fixed date for testing
+    from utils.schedule import KITCHEN_TZ
+    today_date = datetime.now(KITCHEN_TZ).date().isoformat()
     generation_service.generate_daily_tasks_for_date(today_date)
     
     # Set up FastAPI client with test table

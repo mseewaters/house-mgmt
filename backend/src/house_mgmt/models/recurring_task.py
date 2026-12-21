@@ -2,10 +2,11 @@
 Recurring Task Pydantic models with enhanced security validation
 Following Best-practices.md: All inputs validated with Pydantic models
 """
-from pydantic import BaseModel, Field, field_validator
-from typing import Literal
+from pydantic import BaseModel, Field, field_validator, model_validator
+from typing import Literal, Optional
 from datetime import datetime
 import re
+from utils.schedule import MAX_KEEP_DAYS, resolve_keep_days
 
 class RecurringTaskCreate(BaseModel):
     """Model for creating recurring task with enhanced security validation"""
@@ -13,8 +14,9 @@ class RecurringTaskCreate(BaseModel):
     assigned_to: str = Field(..., description="Family member UUID")
     frequency: Literal["Daily", "Weekly", "Monthly"] = Field(..., description="Task frequency")
     due: str = Field(..., description="When task is due")
-    overdue_when: Literal["Immediate", "1 hour", "6 hours", "1 day", "3 days", "7 days"] = Field(..., description="When task becomes overdue")
-    category: Literal["Medication", "Feeding", "Health", "Cleaning", "Other"] = Field(..., description="Task category")
+    overdue_when: Literal["Immediate", "1 hour", "6 hours", "1 day", "3 days", "7 days"] = Field("Immediate", description="No longer used. Replaced by keep_days")
+    keep_days: Optional[int] = Field(None, ge=0, le=MAX_KEEP_DAYS, description="Days to keep an unfinished task after its due date. Daily tasks always use 0")
+    category: Literal["Medication", "Feeding", "Health", "Hygiene", "Cleaning", "Other"] = Field(..., description="Task category")
     status: Literal["Active", "Inactive"] = Field(..., description="Task status")
     
     @field_validator('task_name')
@@ -79,7 +81,14 @@ class RecurringTaskModel(BaseModel):
     frequency: str
     due: str
     overdue_when: str
+    keep_days: Optional[int] = None
     category: str
     status: str
     created_at: datetime
     updated_at: datetime
+    
+    @model_validator(mode='after')
+    def fill_keep_days(self):
+        """Tasks saved before this setting existed get the default for their frequency"""
+        self.keep_days = resolve_keep_days(self.frequency, self.keep_days)
+        return self

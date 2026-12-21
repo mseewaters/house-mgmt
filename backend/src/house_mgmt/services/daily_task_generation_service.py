@@ -4,12 +4,14 @@ Following Best-practices.md: Service layer business logic, UTC timestamps, struc
 Following technical design: Daily task generation process
 """
 from typing import List, Optional
-from datetime import datetime, timezone, date
+from datetime import datetime, date, timedelta
 import re
 from models.daily_task import DailyTaskCreate, DailyTaskModel
+from models.recurring_task import RecurringTaskModel
 from dal.daily_task_dal import DailyTaskDAL
 from dal.recurring_task_dal import RecurringTaskDAL
 from utils.logging import log_info, log_error
+from utils.schedule import KITCHEN_TZ, latest_due_date
 
 
 class DailyTaskGenerationService:
@@ -58,73 +60,24 @@ class DailyTaskGenerationService:
             if not re.match(r'^\d{4}-\d{2}-\d{2}$', target_date):
                 raise ValueError("Invalid date format. Expected YYYY-MM-DD")
             
-            # Parse date to get day of week for weekly tasks
             try:
                 parsed_date = datetime.strptime(target_date, '%Y-%m-%d').date()
-                day_of_week = parsed_date.strftime('%A')  # Monday, Tuesday, etc.
-                day_of_month = parsed_date.day
             except ValueError:
                 raise ValueError("Invalid date format. Expected YYYY-MM-DD")
             
-            log_info(
-                "Starting daily task generation",
-                target_date=target_date,
-                day_of_week=day_of_week,
-                day_of_month=day_of_month
-            )
-            
-            # Check if tasks already exist for this date (prevent duplicates)
+            due_tasks = [
+                task for task in self._active_recurring_tasks()
+                if self._due_on_or_before(task, parsed_date) == parsed_date
+            ]
             existing_tasks = self._daily_task_dal.get_daily_tasks_by_date(target_date)
-            if existing_tasks:
-                log_info(
-                    "Daily tasks already exist for date, returning existing",
-                    target_date=target_date,
-                    existing_count=len(existing_tasks)
-                )
-                return existing_tasks
-            
-            # Get all active recurring tasks
-            recurring_tasks = self._recurring_task_dal.get_all_recurring_tasks()
-            active_tasks = [task for task in recurring_tasks if task.status == "Active"]
-            
-            log_info(
-                "Retrieved recurring tasks for generation",
-                total_recurring=len(recurring_tasks),
-                active_tasks=len(active_tasks)
-            )
-            
-            # Generate daily tasks based on frequency logic
-            generated_tasks = []
-            
-            for recurring_task in active_tasks:
-                should_generate = self._should_generate_task(
-                    recurring_task, 
-                    day_of_week, 
-                    day_of_month
-                )
-                
-                if should_generate:
-                    daily_task_data = self._create_daily_task_from_recurring(
-                        recurring_task, 
-                        target_date
-                    )
-                    
-                    # Create the daily task via DAL
-                    created_task = self._daily_task_dal.create_daily_task(daily_task_data)
-                    generated_tasks.append(created_task)
-                    
-                    log_info(
-                        "Generated daily task from recurring template",
-                        recurring_task_id=recurring_task.task_id,
-                        daily_task_id=created_task.task_id,
-                        task_name=created_task.task_name,
-                        frequency=recurring_task.frequency
-                    )
+            created_tasks = self._create_missing(due_tasks, parsed_date, existing_tasks)
+            generated_tasks = existing_tasks + created_tasks
             
             log_info(
                 "Daily task generation completed",
                 target_date=target_date,
-                generated_count=len(generated_tasks)
+                existing_count=len(existing_tasks),
+                created_count=len(created_tasks)
             )
             
             return generated_tasks
@@ -141,60 +94,118 @@ class DailyTaskGenerationService:
             )
             raise RuntimeError("An error occurred while generating daily tasks")
     
-    def _should_generate_task(self, recurring_task, day_of_week: str, day_of_month: int) -> bool:
+    def create_missing_tasks(self, now: datetime, only: Optional[RecurringTaskModel] = None) -> List[DailyTaskModel]:
         """
-        Determine if a recurring task should generate a daily instance based on frequency
+        Create any task that should be on the screen now but does not exist, for example
+        because the nightly job failed or the recurring task was just added
         
         Args:
-            recurring_task: RecurringTaskModel instance
-            day_of_week: Day name (Monday, Tuesday, etc.)
-            day_of_month: Day of month (1-31)
-            
-        Returns:
-            True if task should be generated for this date
+            now: Current time, timezone-aware
+            only: Limit this to one recurring task
         """
-        frequency = recurring_task.frequency
-        due = recurring_task.due
+        today = now.astimezone(KITCHEN_TZ).date()
+        tasks_by_due_date = {}
+        for task in [only] if only else self._active_recurring_tasks():
+            due_date = self._due_on_or_before(task, today)
+            if due_date is None or today > due_date + timedelta(days=task.keep_days):
+                continue
+            # A schedule added or changed after its last due date does not start out late
+            if due_date < today and due_date < task.updated_at.astimezone(KITCHEN_TZ).date():
+                continue
+            tasks_by_due_date.setdefault(due_date, []).append(task)
         
-        if frequency == "Daily":
-            # Daily tasks generate every day
-            return True
+        created = []
+        for due_date, tasks in tasks_by_due_date.items():
+            existing = self._daily_task_dal.get_daily_tasks_by_date(due_date.isoformat())
+            created += self._create_missing(tasks, due_date, existing)
+        return created
+    
+    def get_tasks_for_screen(self, now: datetime) -> List[DailyTaskModel]:
+        """
+        Today's tasks, plus unfinished chores from earlier days that have not expired.
+        A late chore finished today is included too, so it shows as done.
+        """
+        today = now.astimezone(KITCHEN_TZ).date()
+        earlier = {}
+        for task in self._active_recurring_tasks():
+            # Only the latest due date counts, so the next one replaces an unfinished one
+            due_date = self._due_on_or_before(task, today)
+            if due_date and due_date < today <= due_date + timedelta(days=task.keep_days):
+                earlier.setdefault(due_date, set()).add(task.task_id)
         
-        elif frequency == "Weekly":
-            # Weekly tasks generate only on specified day (case-insensitive)
-            return day_of_week.lower() == due.lower()
+        tasks = self._daily_task_dal.get_daily_tasks_by_date(today.isoformat())
+        for due_date, recurring_ids in earlier.items():
+            for task in self._daily_task_dal.get_daily_tasks_by_date(due_date.isoformat()):
+                if task.recurring_task_id not in recurring_ids:
+                    continue
+                if self._is_open(task, now):
+                    task.days_late = (today - due_date).days
+                    tasks.append(task)
+                elif task.completed_at and task.completed_at.astimezone(KITCHEN_TZ).date() == today:
+                    tasks.append(task)
+        return tasks
+    
+    def apply_definition_change(
+        self,
+        before: RecurringTaskModel,
+        after: Optional[RecurringTaskModel],
+        now: datetime
+    ) -> None:
+        """
+        Bring the open task in line after a recurring task is edited, or deleted (after=None).
+        Finished tasks are history and never change.
+        """
+        today = now.astimezone(KITCHEN_TZ).date()
+        active = after if after and after.status == "Active" else None
+        due_before = self._due_on_or_before(before, today)
+        due_after = self._due_on_or_before(active, today) if active else None
         
-        elif frequency == "Monthly":
-            # Monthly tasks generate only on specified day of month
-            # Business rule: Monthly due dates must be 1-28 (valid for all months)
-            try:
-                target_day = int(due)
-                if target_day < 1 or target_day > 28:
-                    log_error(
-                        "Monthly due day out of valid range (1-28)",
-                        recurring_task_id=recurring_task.task_id,
-                        due=due,
-                        target_day=target_day
-                    )
-                    return False
-                return day_of_month == target_day
-            except (ValueError, TypeError):
-                # Invalid monthly day format, skip this task
-                log_error(
-                    "Invalid monthly due day format for recurring task",
-                    recurring_task_id=recurring_task.task_id,
-                    due=due
-                )
-                return False
+        if due_before:
+            for task in self._daily_task_dal.get_daily_tasks_by_date(due_before.isoformat()):
+                if task.recurring_task_id != before.task_id or not self._is_open(task, now):
+                    continue
+                if due_after == due_before:
+                    self._daily_task_dal.replace_open_task(
+                        task, self._create_daily_task_from_recurring(active, task.date))
+                else:
+                    self._daily_task_dal.delete_open_task(task)
         
-        else:
-            # Unknown frequency, skip
+        if active:
+            self.create_missing_tasks(now, only=active)
+    
+    def _active_recurring_tasks(self) -> List[RecurringTaskModel]:
+        return [task for task in self._recurring_task_dal.get_all_recurring_tasks() if task.status == "Active"]
+    
+    def _due_on_or_before(self, task: RecurringTaskModel, day: date) -> Optional[date]:
+        """The task's latest due date, or None (logged) if its schedule is not valid"""
+        due_date = latest_due_date(task.frequency, task.due, day)
+        if due_date is None:
             log_error(
-                "Unknown frequency for recurring task",
-                recurring_task_id=recurring_task.task_id,
-                frequency=frequency
+                "Recurring task has an invalid schedule",
+                recurring_task_id=task.task_id,
+                frequency=task.frequency,
+                due=task.due
             )
-            return False
+        return due_date
+    
+    @staticmethod
+    def _is_open(task: DailyTaskModel, now: datetime) -> bool:
+        return task.status in ("Pending", "Overdue") and now < task.clear_at
+    
+    def _create_missing(self, recurring_tasks, due_date: date, existing: List[DailyTaskModel]) -> List[DailyTaskModel]:
+        """Create a task for each recurring task that has none on its due date"""
+        existing_ids = {task.recurring_task_id for task in existing}
+        created = []
+        for recurring_task in recurring_tasks:
+            if recurring_task.task_id in existing_ids:
+                continue
+            try:
+                task_data = self._create_daily_task_from_recurring(recurring_task, due_date.isoformat())
+                created.append(self._daily_task_dal.create_daily_task(task_data))
+            except Exception as e:
+                # One bad task must not stop the others
+                log_error("Failed to create daily task", error=str(e), recurring_task_id=recurring_task.task_id)
+        return created
     
     def _create_daily_task_from_recurring(self, recurring_task, target_date: str) -> DailyTaskCreate:
         """
@@ -228,5 +239,6 @@ class DailyTaskGenerationService:
             due_time=due_time,
             status="Pending",  # All generated tasks start as Pending
             category=recurring_task.category,
-            overdue_when=recurring_task.overdue_when
+            overdue_when=recurring_task.overdue_when,
+            keep_days=recurring_task.keep_days
         )

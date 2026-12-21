@@ -515,6 +515,7 @@ export const useHouseStore = defineStore('house', {
       try {
         const newTask = await apiService.createRecurringTask(taskData)
         this.recurringTasks.push(newTask)
+        await this.loadDailyTasks() // it may be due today
         console.log('✅ Recurring task created:', newTask.task_name)
         return newTask
       } catch (error) {
@@ -530,6 +531,7 @@ export const useHouseStore = defineStore('house', {
         if (index !== -1) {
           this.recurringTasks[index] = updatedTask
         }
+        await this.loadDailyTasks()
         console.log('✅ Recurring task updated:', updatedTask.task_name)
         return updatedTask
       } catch (error) {
@@ -546,6 +548,7 @@ export const useHouseStore = defineStore('house', {
           const deletedTask = this.recurringTasks.splice(index, 1)[0]
           console.log('✅ Recurring task deleted:', deletedTask.task_name)
         }
+        await this.loadDailyTasks()
       } catch (error) {
         console.error('❌ Failed to delete recurring task:', error)
         throw error
