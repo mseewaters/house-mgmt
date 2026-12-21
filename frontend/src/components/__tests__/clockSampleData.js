@@ -1,5 +1,5 @@
 // Fixed sample data matching docs/clock-handoff/mockups/day-some-overdue.png.
-// Used by tests and the temporary /clock-preview route.
+// Used by tests.
 export const sampleClockProps = {
   theme: 'day',
   dayName: 'Monday',

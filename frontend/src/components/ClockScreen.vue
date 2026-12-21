@@ -92,7 +92,7 @@ h1, h2, ul, dl, dd { margin: 0; padding: 0; }
 .temp { font-size: var(--fs-hero); line-height: 0.92; font-weight: 600; letter-spacing: -0.022em; }
 .condition { font-size: var(--fs-condition); line-height: 1.05; }
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(14 * var(--u)) calc(20 * var(--u)); line-height: 1.1; white-space: nowrap; }
-.stats dt { font-size: var(--fs-label); font-weight: 400; }
+.stats dt { font-size: var(--fs-label); font-weight: 400; color: var(--panel-label); }
 .stats dd { font-size: var(--fs-stat); }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

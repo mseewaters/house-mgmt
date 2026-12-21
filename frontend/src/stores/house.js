@@ -114,33 +114,6 @@ export const useHouseStore = defineStore('house', {
         .sort((a, b) => b.priority - a.priority) // Sort by priority (overdue first)
     },
 
-    // Separate overdue tasks
-    overdueTasks: (state) => {
-      const smartInitials = getSmartInitials(state.familyMembers)
-      
-      return state.dailyTasks
-        .filter(task => task.status !== 'Completed')
-        .map(task => {
-          const member = state.familyMembers.find(m => m.member_id === task.assigned_to)
-          return {
-            ...task,
-            member_name: member?.name || 'Unknown',
-            member_avatar: smartInitials.get(task.assigned_to) || '?',
-            is_overdue: timingService.isTaskOverdue(task),
-            display_time: timingService.formatDisplayTime(task.due_time || task.due),
-            overdue_message: timingService.getOverdueMessage(task)
-          }
-        })
-        .filter(task => task.is_overdue)
-        .sort((a, b) => {
-          // Sort by member name, then by task name
-          if (a.member_name !== b.member_name) {
-            return a.member_name.localeCompare(b.member_name)
-          }
-          return a.task_name.localeCompare(b.task_name)
-        })
-    },
-
     // Current period tasks (due now, not overdue)
     currentPeriodTasks: (state) => {
       const smartInitials = getSmartInitials(state.familyMembers)

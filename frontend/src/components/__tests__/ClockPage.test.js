@@ -16,6 +16,15 @@ const family = ['Sadie', 'Lucy', 'Bob', 'Layla', 'Marjorie'].map((name) => ({
 const task = (name, due_time, status = 'Pending') => ({
   task_name: 'Task', assigned_to: `uuid-${name}`, due_time, status,
 })
+const unix = (h, m) => new Date(2026, 11, 21, h, m).getTime() / 1000
+const weather = (overrides = {}) => ({
+  current: { temperature: 53 },
+  now: { temperature: 47, humidity: 34, wind_speed: 7, condition_id: 500, icon: '10d' },
+  today: { high: 53, low: 34 },
+  sun: null,
+  updated_at: new Date().toISOString(),
+  ...overrides,
+})
 const down = () => Promise.reject(new Error('Network Error'))
 const setTime = (h, m = 0, s = 0) => vi.setSystemTime(new Date(2026, 11, 21, h, m, s))
 const advance = (ms) => vi.advanceTimersByTimeAsync(ms)
@@ -43,6 +52,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   apiService.getFamilyMembers.mockReset().mockResolvedValue(family)
   apiService.getDailyTasks.mockReset().mockResolvedValue([])
+  apiService.getWeather.mockReset().mockImplementation(async () => weather())
 })
 afterEach(() => {
   wrapper.unmount()
@@ -60,6 +70,16 @@ describe('ClockPage time', () => {
     await advance(2000)
     expect(root.attributes('data-clock-theme')).toBe('night')
     expect(wrapper.find('.time').text()).toBe('6:00 PM')
+  })
+
+  it('follows sunset from the weather data', async () => {
+    setTime(16, 33, 58)
+    apiService.getWeather.mockImplementation(async () =>
+      weather({ sun: { sunrise: unix(7, 17), sunset: unix(16, 34) } }))
+    await open()
+    expect(wrapper.find('.clock').attributes('data-clock-theme')).toBe('day')
+    await advance(2000)
+    expect(wrapper.find('.clock').attributes('data-clock-theme')).toBe('night')
   })
 
   it('rolls the day and date over at midnight', async () => {
@@ -160,5 +180,50 @@ describe('ClockPage failed refreshes', () => {
     apiService.getDailyTasks.mockImplementation(() => new Promise(() => {}))
     await advance(MINUTE)
     expect(notice()).toBe("Can't update tasks")
+  })
+})
+
+describe('ClockPage weather', () => {
+  const temp = () => wrapper.find('.temp').text()
+
+  it('shows live conditions', async () => {
+    await open()
+    expect(temp()).toBe('47°')
+    expect(wrapper.find('.condition').text()).toBe('Light rain')
+    expect(wrapper.findAll('.stats dd').map((d) => d.text())).toEqual(['53°', '34°', '34%', '7 mph'])
+  })
+
+  it('refreshes every 10 minutes', async () => {
+    await open()
+    apiService.getWeather.mockImplementation(async () =>
+      weather({ now: { ...weather().now, temperature: 44 } }))
+    await advance(9 * MINUTE)
+    expect(temp()).toBe('47°')
+    await advance(MINUTE)
+    expect(temp()).toBe('44°')
+  })
+
+  it('keeps the last reading for 2 hours while requests fail, then recovers', async () => {
+    await open()
+    apiService.getWeather.mockImplementation(down)
+    await advance(10 * MINUTE)
+    expect(temp()).toBe('47°')
+    expect(notice()).toBe("Can't update weather")
+    await advance(110 * MINUTE)
+    expect(temp()).toBe('47°')
+    await advance(MINUTE)
+    expect(temp()).toBe('--')
+    expect(wrapper.find('.condition').text()).toBe('No weather')
+    apiService.getWeather.mockImplementation(async () => weather())
+    await advance(MINUTE)
+    expect(temp()).toBe('47°')
+    expect(notice()).toBe('')
+  })
+
+  it('names both when tasks and weather fail', async () => {
+    apiService.getWeather.mockImplementation(down)
+    apiService.getDailyTasks.mockImplementation(down)
+    await open()
+    expect(notice()).toBe("Can't update tasks or weather")
   })
 })

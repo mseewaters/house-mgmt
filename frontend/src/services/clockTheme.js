@@ -20,17 +20,23 @@ function fixedTimes({ dayStart, nightStart }) {
   return [day, night]
 }
 
+const secondOfDay = (date) => date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds()
+
 /**
+ * Sun times are compared by time of day, not date. They move only a minute or two a day,
+ * so the clock still switches correctly if the weather data stops updating for a while.
  * @param {Date} now
  * @param {{mode: string, dayStart: string, nightStart: string}} config
  * @param {{sunrise: number, sunset: number}} [sunTimes] - UTC Unix seconds, as OpenWeather sends them
  * @returns {'day' | 'night'}
  */
 export function resolveTheme(now, config, sunTimes) {
-  const themeFor = (value, start, end) => (value >= start && value < end ? 'day' : 'night')
+  const useSun =
+    config.mode === 'sun' && Number.isFinite(sunTimes?.sunrise) && Number.isFinite(sunTimes?.sunset)
+  const [dayStart, nightStart] = useSun
+    ? [sunTimes.sunrise, sunTimes.sunset].map((seconds) => secondOfDay(new Date(seconds * 1000)))
+    : fixedTimes(config).map((minutes) => minutes * 60)
 
-  if (config.mode === 'sun' && Number.isFinite(sunTimes?.sunrise) && Number.isFinite(sunTimes?.sunset)) {
-    return themeFor(now.getTime() / 1000, sunTimes.sunrise, sunTimes.sunset)
-  }
-  return themeFor(now.getHours() * 60 + now.getMinutes(), ...fixedTimes(config))
+  const current = secondOfDay(now)
+  return current >= dayStart && current < nightStart ? 'day' : 'night'
 }

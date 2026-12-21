@@ -3,16 +3,16 @@
     v-bind="clockText"
     :theme="theme"
     :members="members"
-    :weather="sampleClockProps.weather"
-    :notice="tasksFailed ? 'Can\'t update tasks' : ''"
+    :weather="weather"
+    :notice="notice"
   />
 </template>
 
 <script setup>
-// Feeds live data to ClockScreen. Weather is still sample data.
+// Feeds live data to ClockScreen
 import { computed } from 'vue'
 import ClockScreen from './ClockScreen.vue'
-import { sampleClockProps } from './clockSampleData.js'
+import { useClockWeather } from '../composables/useClockWeather.js'
 import { useFamilyOverdue } from '../composables/useFamilyOverdue.js'
 import { useNow } from '../composables/useNow.js'
 import { clockThemeConfig } from '../config/clockTheme.js'
@@ -20,7 +20,13 @@ import { formatClock } from '../services/clockFormat.js'
 import { resolveTheme } from '../services/clockTheme.js'
 
 const now = useNow()
-const clockText = computed(() => formatClock(now.value))
-const theme = computed(() => resolveTheme(now.value, clockThemeConfig))
 const { members, failed: tasksFailed } = useFamilyOverdue(now)
+const { weather, sunTimes, failed: weatherFailed } = useClockWeather(now)
+
+const clockText = computed(() => formatClock(now.value))
+const theme = computed(() => resolveTheme(now.value, clockThemeConfig, sunTimes.value))
+const notice = computed(() => {
+  const failed = [tasksFailed.value && 'tasks', weatherFailed.value && 'weather'].filter(Boolean)
+  return failed.length ? `Can't update ${failed.join(' or ')}` : ''
+})
 </script>

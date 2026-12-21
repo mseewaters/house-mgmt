@@ -33,8 +33,8 @@ describe('resolveTheme, fixed mode', () => {
     expect(resolveTheme(now, { mode: 'fixed', dayStart: '07:30', nightStart: '21:15' })).toBe(expected)
   })
 
-  it('ships with fixed 06:00 and 18:00', () => {
-    expect(clockThemeConfig).toEqual(fixed)
+  it('ships following the sun, with 06:00 and 18:00 as the backup', () => {
+    expect(clockThemeConfig).toEqual({ ...fixed, mode: 'sun' })
   })
 })
 
@@ -49,6 +49,13 @@ describe('resolveTheme, sun mode', () => {
     [at(16, 34), 'night'],
   ])('uses sunrise and sunset: %s', (now, expected) => {
     expect(resolveTheme(now, sun, sunTimes)).toBe(expected)
+  })
+
+  it('still works the next day if sun times stopped updating', () => {
+    const tomorrow = (h, m) => new Date(2026, 11, 22, h, m)
+    expect(resolveTheme(tomorrow(0, 5), sun, sunTimes)).toBe('night')
+    expect(resolveTheme(tomorrow(12, 0), sun, sunTimes)).toBe('day')
+    expect(resolveTheme(tomorrow(17, 0), sun, sunTimes)).toBe('night')
   })
 
   it.each([[undefined], [null], [{}], [{ sunrise: sunTimes.sunrise }], [{ sunrise: null, sunset: null }]])(

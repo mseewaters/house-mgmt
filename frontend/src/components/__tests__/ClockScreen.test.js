@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ClockScreen from '../ClockScreen.vue'
-import { sampleClockProps } from '../clockSampleData.js'
+import { sampleClockProps } from './clockSampleData.js'
 
 const mountClock = (overrides = {}) =>
   mount(ClockScreen, { props: { ...sampleClockProps, ...overrides } })
