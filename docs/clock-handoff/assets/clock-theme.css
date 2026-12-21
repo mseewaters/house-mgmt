@@ -1,0 +1,69 @@
+/* Clock screen tokens. Put data-clock-theme="day" or "night" on the .clock root. */
+
+.clock {
+  /* 1 design pixel, scaled so the 1280 x 800 design fits any landscape screen */
+  --u: min(calc(100vw / 1280), calc(100vh / 800));
+
+  /* TUNE ON THE TABLET: 1 = as designed, 0.9 = all text 10% smaller */
+  --type-scale: 1;
+  --t: calc(var(--u) * var(--type-scale));
+
+  --fs-hero: calc(180 * var(--t)); /* time and temperature, always equal */
+  --fs-date: calc(116 * var(--t));
+  --fs-day: calc(100 * var(--t));
+  --fs-condition: calc(56 * var(--t));
+  --fs-stat: calc(48 * var(--t));
+  --fs-place: calc(40 * var(--t));
+  --fs-name: calc(34 * var(--t));
+  --fs-badge: calc(34 * var(--t));
+  --fs-label: calc(32 * var(--t));
+
+  font-family: 'Outfit Variable', Outfit, 'Segoe UI', sans-serif;
+}
+
+.clock[data-clock-theme='day'] {
+  --ground: #f5f3e9;
+  --ink: #26332b;
+  --time: #5f7564;
+  --panel: #4c6152;
+  --panel-ink: #f6f4ea;
+  --alert: #8c2438;
+  --wx-cloud: #f6f4ea;
+  --wx-shade: #cbd6c8;
+  --wx-rain: #b4d2e0;
+  --wx-sun: #f1dc9a;
+  --wx-moon: #f6f4ea;
+  --overdue-face: #f6f4ea;
+  --calm-bg: #dde3d6;
+  --calm-face: #f7f6ef;
+  --calm-hair: #b2bfaf;
+  --calm-eye: #93a291;
+  --calm-name: #6a776c;
+}
+
+.clock[data-clock-theme='night'] {
+  --ground: #161d19;
+  --ink: #d9d8cb;
+  --time: #a9bfa8;
+  --panel: #25332b;
+  --panel-ink: #d9d8cb;
+  --alert: #a93249;
+  --wx-cloud: #c9cfc2;
+  --wx-shade: #94a394;
+  --wx-rain: #8fb0c0;
+  --wx-sun: #d6c38a;
+  --wx-moon: #d9d8cb;
+  --overdue-face: #e3e1d3;
+  --calm-bg: #243029;
+  --calm-face: #58695d;
+  --calm-hair: #3b4a40;
+  --calm-eye: #243029;
+  --calm-name: #8a978b;
+}
+
+/* One color pair per family member, used only when they have something overdue */
+.clock [data-member='bob'] { --member-bg: #4a6189; --member-hair: #1f2c44; }
+.clock [data-member='marjorie'] { --member-bg: #5c7a5f; --member-hair: #263a2b; }
+.clock [data-member='layla'] { --member-bg: #4f7a92; --member-hair: #203f50; }
+.clock [data-member='lucy'] { --member-bg: #76608e; --member-hair: #38294a; }
+.clock [data-member='sadie'] { --member-bg: #6b7378; --member-hair: #33393d; }

@@ -138,12 +138,36 @@ class WeatherService:
             log_error(f"Error checking data staleness: {e}")
             return True
     
+    def _extract_now(self, raw_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Live conditions, or None if missing or incomplete, so the rest of the payload still works"""
+        try:
+            live = raw_data['current']
+            condition = live['weather'][0]
+            return {
+                "temperature": round(live['temp']),
+                "humidity": live['humidity'],
+                "wind_speed": round(live['wind_speed']),
+                "condition_id": condition['id'],
+                "icon": condition['icon']
+            }
+        except (KeyError, IndexError, TypeError) as e:
+            log_error("Live weather conditions unavailable", error=str(e), error_type=type(e).__name__)
+            return None
+    
+    def _extract_sun(self, raw_data: Dict[str, Any]) -> Optional[Dict[str, int]]:
+        """Today's sunrise and sunset in UTC Unix seconds, or None if either is missing"""
+        live = raw_data.get('current') or {}
+        sunrise, sunset = live.get('sunrise'), live.get('sunset')
+        if sunrise is None or sunset is None:
+            return None
+        return {"sunrise": sunrise, "sunset": sunset}
+    
     def _transform_openweather_data(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Transform raw OpenWeather OneCall API response to frontend format
         
-        Input: Raw OpenWeather 3.0 OneCall API response (daily data only)
-        Output: Frontend-friendly format with current, today, and 5-day forecast
+        Input: Raw OpenWeather 3.0 OneCall API response (daily and current data)
+        Output: Frontend-friendly format with current, today, 5-day forecast, now and sun
         """
         try:
             daily_data = raw_data.get('daily', [])
@@ -154,7 +178,7 @@ class WeatherService:
             # Today is the first day in the daily array
             today_data = daily_data[0]
             
-            # Extract current weather (using today's data as proxy for current)
+            # Daily values used as a proxy for current. Live conditions are in "now".
             current = {
                 "temperature": round(today_data['temp']['day']),
                 "humidity": today_data['humidity'],
@@ -190,6 +214,8 @@ class WeatherService:
                 "current": current,
                 "today": today,
                 "forecast": forecast,
+                "now": self._extract_now(raw_data),
+                "sun": self._extract_sun(raw_data),
                 "updated_at": raw_data.get('fetched_at', datetime.now(timezone.utc).isoformat())
             }
             

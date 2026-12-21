@@ -154,7 +154,7 @@ def fetch_openweather_data(api_key: str) -> Dict[str, Any]:
         params = {
             'lat': 40.3026,
             'lon': -74.5112,
-            'exclude': 'current,minutely,hourly,alerts',
+            'exclude': 'minutely,hourly,alerts',
             'appid': api_key,
             'units': 'imperial'
         }

@@ -2,10 +2,13 @@
 // Business logic for task timing and status management
 
 export class TimingService {
-  constructor() {
-    this.now = new Date()
-    this.currentHour = this.now.getHours()
-    this.currentMinutes = this.now.getMinutes()
+  // Read the time on every use: the tablets keep one page open for days
+  get currentHour() {
+    return new Date().getHours()
+  }
+
+  get currentMinutes() {
+    return new Date().getMinutes()
   }
 
   /**
