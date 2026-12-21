@@ -66,3 +66,10 @@
 .house .table tbody tr:last-child > * { border-bottom: 0; }
 .house .table .who { display: flex; align-items: center; gap: calc(14 * var(--u)); }
 .house .table .actions { display: flex; justify-content: flex-end; gap: calc(10 * var(--u)); }
+
+/* Forms in pop-ups */
+.house .heading { font-size: calc(30 * var(--t)); line-height: 1; font-weight: 600; }
+.house .big-input { width: 100%; height: calc(66 * var(--u)); padding: 0 calc(20 * var(--u)); border: calc(2.5 * var(--u)) solid var(--sage); border-radius: calc(16 * var(--u)); background: var(--surface); font-size: calc(28 * var(--t)); }
+.house .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: calc(5 * var(--u)); padding: calc(5 * var(--u)); border-radius: calc(17 * var(--u)); background: var(--sage-soft); }
+.house .seg button { height: calc(52 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(12 * var(--u)); font-size: calc(21 * var(--t)); color: #4c5a50; }
+.house .seg button[aria-pressed='true'] { background: var(--sage-deep); color: var(--on-dark); }

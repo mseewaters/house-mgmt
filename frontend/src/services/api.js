@@ -93,6 +93,17 @@ export const apiService = {
     return true
   },
 
+  // One or more tasks from the Add task form
+  async createTasks(form) {
+    const response = await api.post('/api/tasks', form)
+    return response.data
+  },
+
+  async updateTask(taskId, form) {
+    const response = await api.put(`/api/tasks/${taskId}`, form)
+    return response.data
+  },
+
   // Daily Tasks
   async getDailyTasks(date = null) {
     const params = date ? { date } : {}

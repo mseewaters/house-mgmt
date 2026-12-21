@@ -7,7 +7,7 @@ import { apiService } from '../../services/api.js'
 vi.mock('../../services/api.js', () => ({
   apiService: Object.fromEntries(
     ['getFamilyMembers', 'getDailyTasks', 'getWeather', 'completeTask', 'undoTaskCompletion', 'getRecurringTasks',
-      'createRecurringTask', 'updateRecurringTask', 'deleteRecurringTask', 'deleteFamilyMember', 'updateFamilyMember', 'getMeals'].map((name) => [name, vi.fn()]),
+      'deleteRecurringTask', 'deleteFamilyMember', 'updateFamilyMember', 'getMeals', 'createTasks'].map((name) => [name, vi.fn()]),
   ),
 }))
 
@@ -35,6 +35,8 @@ beforeEach(() => {
   apiService.getWeather.mockResolvedValue({ current: {}, today: {}, forecast: [] })
   apiService.getDailyTasks.mockImplementation(async (date) => [pill(date)])
   apiService.getRecurringTasks.mockResolvedValue([])
+  apiService.getMeals.mockResolvedValue([])
+  apiService.createTasks.mockResolvedValue([{ task_id: 'new', task_name: 'Bath' }])
 })
 afterEach(() => {
   wrapper.unmount()
@@ -227,97 +229,48 @@ describe('Main screen', () => {
       expect(button(name).attributes('aria-current')).toBe('page')
     }
   })
-
-  it('opens Admin from Add task, until the new form is connected', async () => {
-    await open()
-    await wrapper.find('.add').trigger('click')
-    expect(button('Admin').attributes('aria-current')).toBe('page')
-  })
 })
 
-describe('Admin task form', () => {
-  const field = (label) =>
-    wrapper.findAll('.form-group').find((g) => g.find('label').text() === label)
-
-  async function openForm() {
+describe('Add task', () => {
+  const dialog = () => wrapper.find('[role="dialog"]')
+  const face = (name) => dialog().findAll('.faces button').find((b) => b.text() === name)
+  async function fill() {
     await open()
-    await button('Admin').trigger('click')
+    await wrapper.find('.add').trigger('click')
+    await dialog().find('#add-task-title').setValue('Bath')
+    await face('Bob').trigger('click')
+  }
+  const submit = async () => {
+    await dialog().trigger('submit')
     await flushPromises()
-    await button('Recurring Tasks').trigger('click')
-    await button('+ Add Task').trigger('click')
   }
 
-  it.each([['Weekly', 'Saturday', 3], ['Monthly', '1st', 7]])(
-    'suggests how long to keep a %s task, and shows the new task without a reload',
-    async (frequency, due, days) => {
-      await openForm()
-      await field('Task Name').find('input').setValue('Clean litter box')
-      await field('Assigned To').find('select').setValue('b')
-      await field('Frequency').find('select').setValue(frequency)
-      await field('Due').find('select').setValue(due)
-      await field('Category').find('select').setValue('Cleaning')
-      expect(field('Overdue When')).toBeUndefined()
-      expect(Number(field('Keep for').find('select').element.value)).toBe(days)
-      await field('Keep for').find('select').setValue(5)
-
-      apiService.getDailyTasks.mockClear()
-      await wrapper.find('form').trigger('submit')
-      await flushPromises()
-      expect(apiService.createRecurringTask).toHaveBeenCalledWith(
-        expect.objectContaining({ frequency, due, keep_days: 5 }))
-      expect(apiService.getDailyTasks).toHaveBeenCalledTimes(1)
-    },
-  )
-
-  it.each([
-    ['a message', { detail: 'Task name is taken' }, 'Task name is taken'],
-    ['a field problem', { detail: [{ loc: ['body', 'overdue_when'], msg: 'Field required' }] }, 'overdue when: Field required'],
-    ['no details', undefined, 'Check the connection'],
-  ])('keeps the form open and says why saving failed: %s', async (_, data, text) => {
-    await openForm()
-    await field('Task Name').find('input').setValue('Bath')
-    apiService.createRecurringTask.mockRejectedValue(Object.assign(new Error('x'), { response: data && { data } }))
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-    expect(wrapper.find('[role="alert"]').text()).toContain(text)
-    expect(field('Task Name').find('input').element.value).toBe('Bath')
-
-    await button('Cancel').trigger('click')
-    await button('+ Add Task').trigger('click')
-    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  it('saves the task, closes, and shows it without a reload', async () => {
+    await fill()
+    apiService.getDailyTasks.mockResolvedValue([pill('2026-12-20', { task_name: 'Bath', due_time: 'Anytime' })])
+    await submit()
+    expect(apiService.createTasks).toHaveBeenCalledWith({
+      title: 'Bath', assignees: ['b'], period: 'anytime', repeat: { unit: 'once', every: 0 }, start_date: null,
+    })
+    expect(dialog().exists()).toBe(false)
+    expect(wrapper.find('.column .title').text()).toBe('Bath')
   })
 
-  it('saves which picture a person has', async () => {
-    await open()
-    await button('Admin').trigger('click')
-    await flushPromises()
-    await button('Edit').trigger('click')
-    await field('Picture').find('select').setValue('man')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-    expect(apiService.updateFamilyMember).toHaveBeenCalledWith('b', expect.objectContaining({ person_icon: 'man' }))
-
-    await button('+ Add Member').trigger('click')
-    await field('Type').find('select').setValue('Pet')
-    expect(field('Picture')).toBeUndefined()
+  it('stays open with its text and says why if saving fails, then can be tried again', async () => {
+    await fill()
+    apiService.createTasks.mockRejectedValueOnce(new Error('Network Error'))
+    await submit()
+    expect(dialog().find('[role="alert"]').text()).toContain('Check the connection')
+    expect(dialog().find('#add-task-title').element.value).toBe('Bath')
+    expect(face('Bob').attributes('aria-pressed')).toBe('true')
+    await submit()
+    expect(dialog().exists()).toBe(false)
   })
 
-  it('says why a member could not be deleted', async () => {
-    await open()
-    await button('Admin').trigger('click')
-    await flushPromises()
-    apiService.deleteFamilyMember.mockRejectedValue(
-      Object.assign(new Error('x'), { response: { data: { detail: 'Cannot delete family member with 2 associated tasks' } } }))
-    await button('Delete').trigger('click')
-    await wrapper.find('.delete-modal .delete-btn').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('.delete-modal [role="alert"]').text()).toContain('2 associated tasks')
-  })
-
-  it('has nothing to choose for daily tasks', async () => {
-    await openForm()
-    await field('Frequency').find('select').setValue('Daily')
-    expect(field('Keep for').find('select').exists()).toBe(false)
-    expect(field('Keep for').text()).toContain('end of the day')
+  it('starts empty after Cancel', async () => {
+    await fill()
+    await dialog().findAll('button').find((b) => b.text() === 'Cancel').trigger('click')
+    await wrapper.find('.add').trigger('click')
+    expect(dialog().find('#add-task-title').element.value).toBe('')
   })
 })

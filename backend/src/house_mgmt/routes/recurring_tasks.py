@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from models.recurring_task import RecurringTaskCreate, RecurringTaskModel
-from models.task_form import TaskForm
+from models.task_form import TaskEdit, TaskForm
 from services.recurring_task_service import RecurringTaskService
 from utils.logging import log_info, log_error
 
@@ -106,6 +106,31 @@ async def create_tasks(request: Request, form: TaskForm) -> List[RecurringTaskMo
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An error occurred while creating the task"
         )
+
+
+@router.put("/tasks/{task_id}")
+async def update_task(request: Request, task_id: str, form: TaskEdit) -> RecurringTaskModel:
+    """
+    Update a one-time or repeating task from the task form
+
+    Raises:
+        HTTPException: 404 if not found, 422 for validation errors, 500 for internal errors
+    """
+    correlation_id = getattr(request.state, 'correlation_id', None)
+    try:
+        result = recurring_task_service.update_from_form(task_id, form)
+    except ValueError as e:
+        log_error("update_task_validation_error", task_id=task_id, error=str(e), correlation_id=correlation_id)
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+    except Exception as e:
+        log_error("update_task_internal_error", task_id=task_id, error=str(e), error_type=type(e).__name__, correlation_id=correlation_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An error occurred while updating the task"
+        )
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This task no longer exists")
+    return result
 
 
 @router.get("/recurring-tasks/{task_id}")

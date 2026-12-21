@@ -3,6 +3,7 @@
 
 import { defineStore } from 'pinia'
 import { apiService } from '../services/api.js'
+import { toDateString } from '../services/dates.js'
 import { timingService } from '../services/timingService.js'
 
 // Task lists requested before or during a save can be out of date when they arrive
@@ -44,20 +45,13 @@ function getSmartInitials(allMembers) {
   return finalInitials
 }
 
-// Get today's date in local timezone (YYYY-MM-DD format)
-function getLocalDateString(date = new Date()) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
 export const useHouseStore = defineStore('house', {
   state: () => ({
     // Loading states
     loading: {
       family: false,
       tasks: false,
+      recurring: false,
       weather: false
     },
     
@@ -65,6 +59,7 @@ export const useHouseStore = defineStore('house', {
     errors: {
       family: null,
       tasks: null,
+      recurring: null,
       weather: null
     },
     
@@ -368,7 +363,7 @@ export const useHouseStore = defineStore('house', {
       
       try {
         // Always use explicit date - either provided date or today
-        const targetDate = date || getLocalDateString() // Local date in YYYY-MM-DD
+        const targetDate = date || toDateString() // Local date in YYYY-MM-DD
         
         console.log(`🗓️ Loading daily tasks for explicit date: ${targetDate}`)
         const savesBefore = saveCount
@@ -535,47 +530,31 @@ export const useHouseStore = defineStore('house', {
 
     // Recurring Task CRUD
     async loadRecurringTasks() {
-      this.loading.tasks = true
-      this.errors.tasks = null
+      this.loading.recurring = true
+      this.errors.recurring = null
       
       try {
         this.recurringTasks = await apiService.getRecurringTasks()
         console.log(`✅ Loaded ${this.recurringTasks.length} recurring tasks`)
       } catch (error) {
-        this.errors.tasks = error.message
+        this.errors.recurring = error.message
         console.error('❌ Failed to load recurring tasks:', error)
       } finally {
-        this.loading.tasks = false
+        this.loading.recurring = false
       }
     },
 
-    async createRecurringTask(taskData) {
-      try {
-        const newTask = await apiService.createRecurringTask(taskData)
-        this.recurringTasks.push(newTask)
-        await this.loadDailyTasks() // it may be due today
-        console.log('✅ Recurring task created:', newTask.task_name)
-        return newTask
-      } catch (error) {
-        console.error('❌ Failed to create recurring task:', error)
-        throw error
-      }
+    // From the Add task form: a separate task for each person
+    async createTasks(form) {
+      this.recurringTasks.push(...(await apiService.createTasks(form)))
+      await this.loadDailyTasks() // it may be due today
     },
 
-    async updateRecurringTask(taskId, taskData) {
-      try {
-        const updatedTask = await apiService.updateRecurringTask(taskId, taskData)
-        const index = this.recurringTasks.findIndex(t => t.task_id === taskId)
-        if (index !== -1) {
-          this.recurringTasks[index] = updatedTask
-        }
-        await this.loadDailyTasks()
-        console.log('✅ Recurring task updated:', updatedTask.task_name)
-        return updatedTask
-      } catch (error) {
-        console.error('❌ Failed to update recurring task:', error)
-        throw error
-      }
+    async updateTask(taskId, form) {
+      const updated = await apiService.updateTask(taskId, form)
+      const index = this.recurringTasks.findIndex(t => t.task_id === taskId)
+      if (index !== -1) this.recurringTasks[index] = updated
+      await this.loadDailyTasks()
     },
 
     async deleteRecurringTask(taskId) {

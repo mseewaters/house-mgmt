@@ -15,15 +15,16 @@ const clockEntry = (name) => clockFamily.find((entry) => entry.name.toLowerCase(
 /**
  * Active members, in the clock's order. Anyone not on the clock follows, oldest first.
  * @param {Object[]} familyMembers - from the API
+ * @param {{includeInactive?: boolean}} [options]
  * @returns {{id: string, name: string, icon: string, color: string | undefined}[]}
  */
-export function toMembers(familyMembers) {
+export function toMembers(familyMembers, { includeInactive = false } = {}) {
   const order = (member) => {
     const index = clockFamily.indexOf(clockEntry(member.name))
     return index < 0 ? clockFamily.length : index
   }
   return familyMembers
-    .filter((member) => member.status === 'Active')
+    .filter((member) => includeInactive || member.status === 'Active')
     .sort((a, b) => order(a) - order(b) || (a.created_at ?? '').localeCompare(b.created_at ?? ''))
     .map((member) => ({
       id: member.member_id,

@@ -4,7 +4,7 @@ Following Best-practices.md: API → Service → DAL separation
 """
 from typing import List, Optional
 from models.recurring_task import HOUSE, RecurringTaskCreate, RecurringTaskModel
-from models.task_form import TaskForm
+from models.task_form import TaskEdit, TaskForm
 from datetime import datetime, timezone
 from dal.family_member_dal import FamilyMemberDAL
 from dal.recurring_task_dal import RecurringTaskDAL
@@ -117,10 +117,7 @@ class RecurringTaskService:
             ValueError: If someone on the form is not a family member
             RuntimeError: For database errors
         """
-        if form.assignees != [HOUSE]:
-            known = {member.member_id for member in FamilyMemberDAL(self._dal.table_name).get_all_family_members()}
-            if not known.issuperset(form.assignees):
-                raise ValueError("Family member not found")
+        self._check_assignees(form)
         
         created = self._dal.create_recurring_tasks(form.to_recurring_tasks())
         for task in created:
@@ -128,6 +125,24 @@ class RecurringTaskService:
         log_info("recurring_task_service_create_from_form_completed", count=len(created))
         return created
     
+    def update_from_form(self, task_id: str, form: TaskEdit) -> Optional[RecurringTaskModel]:
+        """
+        Update a task from the form. Returns None if the task does not exist.
+
+        Raises:
+            ValueError: If the person on the form is not a family member
+        """
+        if self._dal.get_recurring_task_by_id(task_id) is None:
+            return None
+        self._check_assignees(form)
+        return self.update_recurring_task(task_id, form.to_recurring_task())
+
+    def _check_assignees(self, form: TaskForm) -> None:
+        if form.assignees != [HOUSE]:
+            known = {member.member_id for member in FamilyMemberDAL(self._dal.table_name).get_all_family_members()}
+            if not known.issuperset(form.assignees):
+                raise ValueError("Family member not found")
+
     def get_recurring_task_by_id(self, task_id: str) -> Optional[RecurringTaskModel]:
         """
         Retrieve recurring task by ID

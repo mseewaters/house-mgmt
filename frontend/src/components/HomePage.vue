@@ -8,7 +8,10 @@
     :notice="notice"
     @toggle="toggle"
     @go="store.setActiveTab"
-    @open-add="store.setActiveTab('admin')"
+    :dialog="dialog"
+    @open-add="openAdd"
+    @close-add="closeAdd"
+    @save="saveTask"
   />
   <div v-else class="house screen">
     <WeatherPanel v-bind="panel" />
@@ -31,6 +34,7 @@ import WeatherPanel from './WeatherPanel.vue'
 import { useActivities } from '../composables/useActivities.js'
 import { useClockWeather } from '../composables/useClockWeather.js'
 import { useNow } from '../composables/useNow.js'
+import { useTaskDialog } from '../composables/useTaskDialog.js'
 import { toPanel } from '../services/activities.js'
 import { useHouseStore } from '../stores/house.js'
 
@@ -40,6 +44,7 @@ const tabComponents = { meals: MealsView, admin: AdminView }
 const store = useHouseStore()
 const now = useNow()
 const { members, tasksByMember, houseTasks, notice, toggle } = useActivities(now)
+const { dialog, openAdd, close: closeAdd, save: saveTask } = useTaskDialog()
 useClockWeather(now)
 
 const tab = computed(() => (store.activeTab in tabComponents ? store.activeTab : 'activities'))

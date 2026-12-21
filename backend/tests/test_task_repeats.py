@@ -292,3 +292,55 @@ def test_two_tablets_completing_the_same_task_is_one_completion(api):
     for _ in range(2):
         assert api.put(f"/api/daily-tasks/{task['task_id']}/complete").status_code == 200
     assert [t['status'] for t in listed(api)] == ['Completed']
+
+
+# --- Editing with the same form ---
+
+def edit(api, task, assignees=None, **extra):
+    return api.put(f"/api/tasks/{task['task_id']}", json=form(assignees or ['house'], status='Active', **extra))
+
+
+def test_house_task_can_be_edited(api):
+    [task] = api.post('/api/tasks', json=form(['house'])).json()
+    changed = edit(api, task, title='Wash dogs', period='evening', category='Cleaning')
+    assert changed.status_code == 200
+    assert (changed.json()['task_id'], changed.json()['category']) == (task['task_id'], 'Cleaning')
+    [shown] = listed(api)
+    assert (shown['task_name'], shown['due_time'], shown['assigned_to']) == ('Wash dogs', 'Evening', 'house')
+
+
+def test_task_can_be_moved_to_someone_else_and_paused(api, members):
+    [task] = api.post('/api/tasks', json=form(['house'])).json()
+    edit(api, task, [members[0]])
+    assert [t['assigned_to'] for t in listed(api)] == [members[0]]
+    api.put(f"/api/tasks/{task['task_id']}", json=form([members[0]], status='Inactive'))
+    assert listed(api) == []
+
+
+def test_editing_a_late_chore_from_its_last_due_date_keeps_it_on_the_screen(api, kitchen):
+    late = today() - timedelta(days=2)
+    chore = kitchen.define('Litter', 'Weekly', late.strftime('%A'), assigned_to='house')
+    kitchen.service.create_missing_tasks(late)
+    edit(api, {'task_id': chore.task_id}, title='Litter box', repeat=dict(unit='week', every=1),
+         start_date=late.date().isoformat(), keep_days=5)
+    [shown] = listed(api)
+    assert (shown['task_name'], shown['days_late'], shown['keep_days']) == ('Litter box', 2, 5)
+
+
+@pytest.mark.parametrize('change,status', [
+    (dict(assignees=['house', 'x' * 36]), 422), (dict(assignees=['nobody-by-that-id']), 422),
+    (dict(status='Paused'), 422), (dict(title=''), 422),
+])
+def test_bad_edit_changes_nothing(api, change, status):
+    [task] = api.post('/api/tasks', json=form(['house'])).json()
+    assert api.put(f"/api/tasks/{task['task_id']}", json={**form(['house'], status='Active'), **change}).status_code == status
+    assert api.get(f"/api/recurring-tasks/{task['task_id']}").json() == task
+
+
+def test_only_one_person_can_be_chosen_when_editing(api, members):
+    [task] = api.post('/api/tasks', json=form(['house'])).json()
+    assert edit(api, task, members).status_code == 422
+
+
+def test_editing_a_deleted_task_is_not_found(api):
+    assert edit(api, {'task_id': 'gone-already'}).status_code == 404

@@ -73,6 +73,15 @@ class TaskForm(BaseModel):
         ]
 
 
+class TaskEdit(TaskForm):
+    """The same form for a saved task, which belongs to one person or House"""
+    assignees: List[str] = Field(..., min_length=1, max_length=1)
+    status: Literal["Active", "Inactive"]
+
+    def to_recurring_task(self) -> RecurringTaskCreate:
+        return self.to_recurring_tasks()[0].model_copy(update={'status': self.status})
+
+
 def _ordinal(day: int) -> str:
     """1 -> '1st', the way Admin saves days of the month"""
     suffix = 'th' if 11 <= day <= 13 else {1: 'st', 2: 'nd', 3: 'rd'}.get(day % 10, 'th')

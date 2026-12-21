@@ -10,7 +10,7 @@
         </select>
         <button @click="refreshMeals" class="refresh-btn" :disabled="loading">
           <span v-if="loading">⟳</span>
-          <span v-else">↻</span>
+          <span v-else>↻</span>
           Refresh
         </button>
       </div>
@@ -33,7 +33,7 @@
       <div class="empty-icon">🍽️</div>
       <h3>No meals found</h3>
       <p v-if="statusFilter">No meals found with status "{{ statusFilter }}"</p>
-      <p v-else">No meals have been delivered yet.</p>
+      <p v-else>No meals have been delivered yet.</p>
     </div>
 
     <!-- Meals by Date -->
@@ -259,9 +259,10 @@ onMounted(() => {
 <style scoped>
 .meals-view {
   padding: 0.75rem;
+  width: 100%;
   max-width: 1200px;
   margin: 0 auto;
-  height: 100vh;
+  height: 100%;
   display: flex;
   flex-direction: column;
 }
@@ -289,19 +290,21 @@ onMounted(() => {
 
 .status-filter {
   padding: 0.375rem 0.75rem;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--ring);
   border-radius: 0.375rem;
   background: var(--surface);
-  color: var(--text-primary);
+  color: var(--ink);
+  font-family: inherit;
+  font-weight: inherit;
   font-size: 0.875rem;
 }
 
 .refresh-btn {
   padding: 0.375rem 0.75rem;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--ring);
   border-radius: 0.375rem;
   background: var(--surface);
-  color: var(--text-primary);
+  color: var(--ink);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -311,8 +314,8 @@ onMounted(() => {
 }
 
 .refresh-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
-  border-color: var(--primary);
+  background: var(--sage-soft);
+  border-color: var(--sage-deep);
 }
 
 .refresh-btn:disabled {
@@ -328,22 +331,22 @@ onMounted(() => {
 .spinner {
   width: 2rem;
   height: 2rem;
-  border: 2px solid var(--border-color);
-  border-top: 2px solid var(--primary);
+  border: 2px solid var(--ring);
+  border-top: 2px solid var(--sage-deep);
   border-radius: 50%;
   animation: spin 1s linear infinite;
   margin: 0 auto 0.75rem;
 }
 
 .error-state p {
-  color: var(--danger);
+  color: var(--alert);
   margin-bottom: 0.75rem;
 }
 
 .retry-btn {
   padding: 0.5rem 1rem;
-  background: var(--primary);
-  color: white;
+  background: var(--sage-deep);
+  color: var(--on-dark);
   border: none;
   border-radius: 0.375rem;
   cursor: pointer;
@@ -351,7 +354,7 @@ onMounted(() => {
 }
 
 .empty-state {
-  color: var(--text-secondary);
+  color: var(--muted);
 }
 
 .empty-icon {
@@ -369,25 +372,24 @@ onMounted(() => {
 .date-section {
   background: var(--surface);
   border-radius: 0.5rem;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line);
   overflow: hidden;
 }
 
 .date-header-wrapper {
   cursor: pointer;
   padding: 0.75rem;
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--line);
   transition: background-color 0.2s ease;
 }
 
 .date-header-wrapper:hover {
-  background: var(--surface-hover);
+  background: var(--sage-soft);
 }
 
 .date-header {
-  font-family: var(--font-family-display);
   font-size: 1.125rem;
-  color: var(--text-primary);
+  color: var(--ink);
   margin: 0;
   display: flex;
   align-items: center;
@@ -397,7 +399,7 @@ onMounted(() => {
 .expand-icon {
   font-size: 0.75rem;
   transition: transform 0.2s ease;
-  color: var(--text-secondary);
+  color: var(--muted);
 }
 
 .expand-icon.expanded {
@@ -407,7 +409,7 @@ onMounted(() => {
 .meal-count {
   font-size: 0.875rem;
   font-weight: normal;
-  color: var(--text-secondary);
+  color: var(--muted);
   margin-left: auto;
 }
 
@@ -417,7 +419,7 @@ onMounted(() => {
 }
 
 .meal-row {
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--line);
   transition: all 0.2s ease;
 }
 
@@ -426,13 +428,13 @@ onMounted(() => {
 }
 
 .meal-row.prepared {
-  background: rgba(34, 197, 94, 0.08);
-  border-left: 3px solid var(--success);
+  background: var(--done-bg);
+  border-left: 3px solid var(--sage-deep);
 }
 
 .meal-row.expired {
   opacity: 0.7;
-  background: rgba(251, 191, 36, 0.03);
+  background: var(--ground);
 }
 
 .meal-compact {
@@ -445,7 +447,7 @@ onMounted(() => {
 }
 
 .meal-compact:hover {
-  background: var(--background);
+  background: var(--ground);
 }
 
 .meal-thumbnail {
@@ -480,15 +482,15 @@ onMounted(() => {
 }
 
 .status-badge.available {
-  color: var(--primary);
+  color: var(--sage-deep);
 }
 
 .status-badge.prepared {
-  color: var(--success);
+  color: var(--sage-deep);
 }
 
 .status-badge.expired {
-  color: var(--warning);
+  color: var(--alert);
 }
 
 .meal-info {
@@ -499,17 +501,17 @@ onMounted(() => {
 .meal-name {
   font-size: 0.95rem;
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--ink);
   margin: 0 0 0.125rem 0;
   line-height: 1.3;
 }
 
 .meal-row.prepared .meal-name {
-  color: var(--success);
+  color: var(--sage-deep);
 }
 
 .meal-description {
-  color: var(--text-secondary);
+  color: var(--muted);
   font-size: 0.8rem;
   line-height: 1.4;
   margin: 0 0 0.25rem 0;
@@ -517,11 +519,11 @@ onMounted(() => {
 
 .meal-meta {
   font-size: 0.7rem;
-  color: var(--text-secondary);
+  color: var(--muted);
 }
 
 .prepared-time {
-  color: var(--success);
+  color: var(--sage-deep);
   font-weight: 600;
   font-size: 0.75rem;
 }
@@ -543,9 +545,9 @@ onMounted(() => {
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
-  border: 2px solid var(--border-color);
+  border: 2px solid var(--ring);
   border-radius: 0.375rem;
-  background: white;
+  background: var(--surface);
   cursor: pointer;
   transition: all 0.2s ease;
   font-size: 0.8rem;
@@ -555,7 +557,7 @@ onMounted(() => {
 }
 
 .prepared-button:hover {
-  border-color: var(--primary);
+  border-color: var(--sage-deep);
   box-shadow: 0 2px 4px rgba(0,0,0,0.1);
   transform: translateY(-1px);
 }
@@ -565,14 +567,14 @@ onMounted(() => {
 }
 
 .prepared-button.prepared {
-  background: var(--success-light);
-  border-color: var(--success);
-  color: var(--success-dark);
+  background: var(--done-bg);
+  border-color: var(--sage-deep);
+  color: var(--sage-deep);
 }
 
 .prepared-button.prepared:hover {
-  background: var(--success);
-  color: white;
+  background: var(--sage-deep);
+  color: var(--on-dark);
 }
 
 .prepared-button:disabled {
@@ -601,8 +603,8 @@ onMounted(() => {
 .spinner-small {
   width: 1rem;
   height: 1rem;
-  border: 2px solid var(--border-color);
-  border-top: 2px solid var(--primary);
+  border: 2px solid var(--ring);
+  border-top: 2px solid var(--sage-deep);
   border-radius: 50%;
   animation: spin 1s linear infinite;
 }
