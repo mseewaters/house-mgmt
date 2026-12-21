@@ -158,6 +158,14 @@
             </select>
           </div>
           
+          <div v-if="familyForm.member_type === 'Person'" class="form-group">
+            <label>Picture</label>
+            <select v-model="familyForm.person_icon" required>
+              <option value="man">Man</option>
+              <option value="woman">Woman</option>
+            </select>
+          </div>
+          
           <div class="form-group">
             <label>Status</label>
             <select v-model="familyForm.status" required>
@@ -319,6 +327,7 @@ const familyForm = ref({
   name: '',
   member_type: '',
   pet_type: '',
+  person_icon: null,
   status: 'Active'
 })
 
@@ -414,6 +423,7 @@ function addFamilyMember() {
     name: '',
     member_type: '',
     pet_type: '',
+    person_icon: null,
     status: 'Active'
   }
   showFamilyModal.value = true
@@ -446,6 +456,8 @@ async function saveFamilyMember() {
     
     if (submitData.member_type === 'Person') {
       delete submitData.pet_type // Remove pet_type completely for Person
+    } else {
+      delete submitData.person_icon
     }
     
     console.log('💾 Saving family member:', submitData)

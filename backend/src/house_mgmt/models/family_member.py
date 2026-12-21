@@ -13,6 +13,7 @@ class FamilyMemberCreate(BaseModel):
     name: str = Field(..., description="Family member name")
     member_type: Literal["Person", "Pet"] = Field(..., description="Type of family member")
     pet_type: Optional[Literal["dog", "cat", "other"]] = Field(None, description="Pet type if member_type is Pet")
+    person_icon: Optional[Literal["man", "woman"]] = Field(None, description="Picture on the Activities screen, if member_type is Person")
     status: Literal["Active", "Inactive"] = Field(..., description="Member status")
     
     @field_validator('name')
@@ -49,6 +50,8 @@ class FamilyMemberCreate(BaseModel):
             raise ValueError("pet_type is required when member_type is Pet")
         if self.member_type == 'Person' and self.pet_type:
             raise ValueError("pet_type should not be provided when member_type is Person")
+        if self.member_type == 'Pet' and self.person_icon:
+            raise ValueError("person_icon should not be provided when member_type is Pet")
         return self
 
 class FamilyMemberModel(BaseModel):
@@ -57,6 +60,7 @@ class FamilyMemberModel(BaseModel):
     name: str
     member_type: str
     pet_type: Optional[str] = None
+    person_icon: Optional[str] = None
     status: str
     created_at: datetime
     updated_at: datetime

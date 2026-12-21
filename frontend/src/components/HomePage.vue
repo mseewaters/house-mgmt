@@ -1,97 +1,54 @@
 <template>
-  <div class="container">
-    <!-- Weather Sidebar (Left Zone) -->
-    <WeatherSidebar />
-    
-    <!-- Main Content Area (Center + Right Zones) -->
-    <div class="main-content">
-      <!-- Tab Navigation -->
-      <TabNavigation />
-      
-      <!-- Dynamic Content Area -->
-      <div class="content-area">
-        <component :is="currentTabComponent" />
+  <ActivitiesScreen
+    v-if="tab === 'activities'"
+    :panel="panel"
+    :members="members"
+    :tasks-by-member="tasksByMember"
+    :house-tasks="houseTasks"
+    :notice="notice"
+    @toggle="toggle"
+    @go="store.setActiveTab"
+    @open-add="store.setActiveTab('admin')"
+  />
+  <div v-else class="house screen">
+    <WeatherPanel v-bind="panel" />
+    <main>
+      <div class="top"><AppTabs :current="tab" @go="store.setActiveTab" /></div>
+      <div class="content">
+        <component :is="tabComponents[tab]" />
       </div>
-    </div>
+    </main>
   </div>
 </template>
 
 <script setup>
-import { computed, watch } from 'vue'
-import { useHouseStore } from '../stores/house.js'
+import { computed } from 'vue'
+import ActivitiesScreen from './ActivitiesScreen.vue'
+import AdminView from './AdminView.vue'
+import AppTabs from './AppTabs.vue'
+import MealsView from './MealsView.vue'
+import WeatherPanel from './WeatherPanel.vue'
+import { useActivities } from '../composables/useActivities.js'
+import { useClockWeather } from '../composables/useClockWeather.js'
 import { useNow } from '../composables/useNow.js'
-import { usePolling } from '../composables/usePolling.js'
-import WeatherSidebar from '../components/WeatherSidebar.vue'
-import TabNavigation from '../components/TabNavigation.vue'
+import { toPanel } from '../services/activities.js'
+import { useHouseStore } from '../stores/house.js'
 
-// Import tab components
-import ActivitiesView from '../components/ActivitiesView.vue'
-import MealsView from '../components/MealsView.vue'
-import AdminView from '../components/AdminView.vue'
+const tabComponents = { meals: MealsView, admin: AdminView }
 
-const REFRESH_MINUTES = 5
-
-// Store
+// This page stays open for days, so everything here refreshes itself
 const store = useHouseStore()
-
-// Tab component mapping - simplified
-const tabComponents = {
-  focus: ActivitiesView,      
-  daily: ActivitiesView,      
-  meals: MealsView,
-  admin: AdminView
-}
-
-// Computed properties
-const currentTabComponent = computed(() => {
-  return tabComponents[store.activeTab] || ActivitiesView
-})
-
-// This page stays open for days, so it refreshes itself. A failed refresh keeps the last list.
 const now = useNow()
-watch(now, () => store.updateDateTime(), { immediate: true })
-usePolling(now, REFRESH_MINUTES, async () => {
-  await store.initializeData()
-  return !Object.values(store.errors).some(Boolean)
-})
+const { members, tasksByMember, houseTasks, notice, toggle } = useActivities(now)
+useClockWeather(now)
+
+const tab = computed(() => (store.activeTab in tabComponents ? store.activeTab : 'activities'))
+const panel = computed(() => toPanel(store.weather, now.value))
 </script>
 
 <style scoped>
-/* Container Layout - Clean Three Zone Structure */
-.container {
-  display: flex;
-  width: var(--container-width);
-  height: var(--container-height);
-  margin: 20px auto;
-  background: var(--bg-container);
-  box-shadow: 0 0 20px rgba(0,0,0,0.1);
-  font-family: var(--font-family-primary);
-  overflow: hidden;
-}
-
-/* Main Content Area (Center + Right zones) */
-.main-content {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0; /* Allows flex child to shrink */
-}
-
-/* Content Area - Where ActivitiesView renders */
-.content-area {
-  flex: 1;
-  overflow: hidden;
-  background: var(--bg-content);
-  display: flex;
-  flex-direction: column;
-}
-
-/* Responsive adjustments */
-@media (max-width: 1280px) {
-  .container {
-    width: 100vw;
-    height: 100vh;
-    margin: 0;
-  }
-}
+.screen { display: flex; width: 100vw; height: 100vh; overflow: hidden; }
+main { flex: 988 1 0; min-width: 0; padding: calc(20 * var(--u)) calc(22 * var(--u)); display: flex; flex-direction: column; gap: calc(18 * var(--u)); }
+.top { flex: none; display: flex; }
+.content { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 </style>

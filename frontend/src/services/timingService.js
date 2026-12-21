@@ -11,10 +11,11 @@ export class TimingService {
    * Whether a task is overdue. The server decides when that is (overdue_at), so every
    * screen agrees, including on chores left from an earlier day.
    * @param {Object} task - Daily task object
+   * @param {Date} [now]
    * @returns {boolean} - True if task is overdue
    */
-  isTaskOverdue(task) {
-    return task.status !== 'Completed' && Date.now() >= new Date(task.overdue_at).getTime()
+  isTaskOverdue(task, now = new Date()) {
+    return task.status !== 'Completed' && now >= new Date(task.overdue_at)
   }
 
   /**

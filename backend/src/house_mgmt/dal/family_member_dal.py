@@ -70,6 +70,7 @@ class FamilyMemberDAL:
                 'name': member_data.name,
                 'member_type': member_data.member_type,
                 'pet_type': member_data.pet_type,  # Will be None for Person
+                'person_icon': member_data.person_icon,  # Will be None for Pet
                 'status': member_data.status,
                 'created_at': now.isoformat(),
                 'updated_at': now.isoformat()
@@ -97,6 +98,7 @@ class FamilyMemberDAL:
                 name=member_data.name,
                 member_type=member_data.member_type,
                 pet_type=member_data.pet_type,
+                person_icon=member_data.person_icon,
                 status=member_data.status,
                 created_at=now,
                 updated_at=now
@@ -243,6 +245,7 @@ class FamilyMemberDAL:
             name=item['name'],
             member_type=item['member_type'],
             pet_type=item.get('pet_type'),  # May be None
+            person_icon=item.get('person_icon'),  # May be None
             status=item['status'],
             created_at=created_at,
             updated_at=updated_at
@@ -290,16 +293,19 @@ class FamilyMemberDAL:
             update_expression_parts.append("#member_type = :member_type") 
             update_expression_parts.append("#status = :status")
             update_expression_parts.append("#updated_at = :updated_at")
+            update_expression_parts.append("#person_icon = :person_icon")
             
             expression_attribute_names["#name"] = "name"
             expression_attribute_names["#member_type"] = "member_type"
             expression_attribute_names["#status"] = "status"
             expression_attribute_names["#updated_at"] = "updated_at"
+            expression_attribute_names["#person_icon"] = "person_icon"
             
             expression_attribute_values[":name"] = member_data.name
             expression_attribute_values[":member_type"] = member_data.member_type
             expression_attribute_values[":status"] = member_data.status
             expression_attribute_values[":updated_at"] = now.isoformat()
+            expression_attribute_values[":person_icon"] = member_data.person_icon
             
             # Build SET expression
             set_expression = "SET " + ", ".join(update_expression_parts)
@@ -336,6 +342,7 @@ class FamilyMemberDAL:
                 name=updated_item['name'],
                 member_type=updated_item['member_type'],
                 pet_type=updated_item.get('pet_type'),
+                person_icon=updated_item.get('person_icon'),
                 status=updated_item['status'],
                 created_at=datetime.fromisoformat(updated_item['created_at'].replace('Z', '+00:00')),
                 updated_at=datetime.fromisoformat(updated_item['updated_at'].replace('Z', '+00:00'))
@@ -358,6 +365,7 @@ class FamilyMemberDAL:
                     name=member_data.name,
                     member_type=member_data.member_type,
                     pet_type=member_data.pet_type if member_data.member_type == "Pet" else None,
+                    person_icon=member_data.person_icon,
                     status=member_data.status,
                     created_at=member.created_at,  # Keep original created_at
                     updated_at=datetime.now(timezone.utc)

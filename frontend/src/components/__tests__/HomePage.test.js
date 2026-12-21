@@ -6,8 +6,8 @@ import { apiService } from '../../services/api.js'
 
 vi.mock('../../services/api.js', () => ({
   apiService: Object.fromEntries(
-    ['getFamilyMembers', 'getDailyTasks', 'getWeather', 'completeTask', 'getRecurringTasks',
-      'createRecurringTask', 'updateRecurringTask', 'deleteRecurringTask', 'deleteFamilyMember'].map((name) => [name, vi.fn()]),
+    ['getFamilyMembers', 'getDailyTasks', 'getWeather', 'completeTask', 'undoTaskCompletion', 'getRecurringTasks',
+      'createRecurringTask', 'updateRecurringTask', 'deleteRecurringTask', 'deleteFamilyMember', 'updateFamilyMember', 'getMeals'].map((name) => [name, vi.fn()]),
   ),
 }))
 
@@ -46,7 +46,7 @@ describe('HomePage left open', () => {
   it('completes today\'s pill in the morning, not yesterday\'s', async () => {
     await open()
     await advance(11 * 60 * MINUTE)
-    await wrapper.find('.task-item').trigger('click')
+    await wrapper.find('.task').trigger('click')
     await flushPromises()
     expect(apiService.completeTask).toHaveBeenCalledWith('pill-2026-12-21')
   })
@@ -55,9 +55,9 @@ describe('HomePage left open', () => {
     vi.setSystemTime(new Date(2026, 11, 20, 23, 59, 30))
     apiService.getDailyTasks.mockImplementation(async (date) => (date === '2026-12-20' ? [pill(date)] : []))
     await open()
-    expect(wrapper.findAll('.task-item')).toHaveLength(1)
+    expect(wrapper.findAll('.task')).toHaveLength(1)
     await advance(MINUTE)
-    expect(wrapper.findAll('.task-item')).toHaveLength(0)
+    expect(wrapper.findAll('.task')).toHaveLength(0)
   })
 
   it('refreshes every 5 minutes and keeps the list if that fails', async () => {
@@ -65,7 +65,7 @@ describe('HomePage left open', () => {
     apiService.getDailyTasks.mockRejectedValue(new Error('Network Error'))
     await advance(5 * MINUTE)
     expect(apiService.getDailyTasks).toHaveBeenCalledTimes(2)
-    expect(wrapper.findAll('.task-item')).toHaveLength(1)
+    expect(wrapper.findAll('.task')).toHaveLength(1)
   })
 
   it('lists any time tasks before the morning, but after late ones', async () => {
@@ -75,13 +75,163 @@ describe('HomePage left open', () => {
       pill('2026-12-19', { task_id: '3', task_name: 'Litter', due_time: 'Evening' }),
     ])
     await open()
-    expect(wrapper.findAll('.task-item').map((t) => t.text().match(/Pills|Vacuum|Litter/)[0])).toEqual(['Litter', 'Vacuum', 'Pills'])
+    expect(wrapper.findAll('.task').map((t) => t.text().match(/Pills|Vacuum|Litter/)[0])).toEqual(['Litter', 'Vacuum', 'Pills'])
   })
 
   it('says how late a carried-over chore is', async () => {
     apiService.getDailyTasks.mockResolvedValue([pill('2026-12-18', { task_name: 'Litter', days_late: 2 })])
     await open()
-    expect(wrapper.find('.task-status').text()).toBe('2 days late')
+    expect(wrapper.find('.note').text()).toBe('2 days late')
+  })
+
+  it('turns a task overdue at its time, without reloading', async () => {
+    vi.setSystemTime(new Date('2026-12-20T16:59:30Z'))
+    await open()
+    expect(wrapper.find('.task').classes()).toContain('open')
+    await advance(MINUTE)
+    expect(wrapper.find('.task').classes()).toContain('overdue')
+    expect(apiService.getDailyTasks).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Ticking off tasks', () => {
+  // A promise to settle by hand, for testing what shows in between
+  function hold(fn) {
+    let settle
+    fn.mockImplementationOnce(() => new Promise((resolve, reject) => { settle = { resolve, reject } }))
+    return { resolve: async (v) => { settle.resolve(v); await flushPromises() }, reject: async () => { settle.reject(new Error('Network Error')); await flushPromises() } }
+  }
+  const serve = (...tasks) => apiService.getDailyTasks.mockResolvedValue(tasks)
+  const a = (extra) => pill('2026-12-20', { task_id: 'a', task_name: 'A', ...extra })
+  const b = (extra) => pill('2026-12-20', { task_id: 'b', task_name: 'B', ...extra })
+  const open_ = () => wrapper.findAll('.task:not(.done) .title').map((t) => t.text())
+  const tap = (title) => wrapper.findAll('.task').find((t) => t.find('.title').text() === title).trigger('click')
+
+  it('shows a tap before the server answers', async () => {
+    serve(a())
+    await open()
+    const saving = hold(apiService.completeTask)
+    await tap('A')
+    expect(open_()).toEqual([])
+    expect(wrapper.find('.summary').text()).toBe('1 done')
+    serve(a({ status: 'Completed' }))
+    await saving.resolve({})
+    expect(wrapper.find('.summary').text()).toBe('1 done')
+  })
+
+  it('puts the task back and says so if saving fails, then clears the message', async () => {
+    serve(a())
+    await open()
+    apiService.completeTask.mockRejectedValueOnce(new Error('Network Error'))
+    await tap('A')
+    await flushPromises()
+    expect(open_()).toEqual(['A'])
+    expect(wrapper.find('.notice').text()).toBe("Can't update tasks")
+    await advance(MINUTE)
+    expect(wrapper.find('.notice').exists()).toBe(false)
+  })
+
+  it('says so right away when offline, and keeps saying so until tasks load again', async () => {
+    serve(a())
+    await open()
+    apiService.completeTask.mockRejectedValueOnce(new Error('Network Error'))
+    const reload = hold(apiService.getDailyTasks)
+    await tap('A')
+    await flushPromises()
+    expect(wrapper.find('.notice').exists()).toBe(true) // the reload has not failed yet
+    await reload.reject()
+    await advance(MINUTE)
+    expect(wrapper.find('.notice').exists()).toBe(true)
+    await advance(5 * MINUTE)
+    expect(wrapper.find('.notice').exists()).toBe(false)
+  })
+
+  it('undoes a done task', async () => {
+    serve(a({ status: 'Completed' }))
+    await open()
+    await wrapper.find('.summary').trigger('click')
+    serve(a())
+    await tap('A')
+    await flushPromises()
+    expect(apiService.undoTaskCompletion).toHaveBeenCalledWith('a')
+    expect(open_()).toEqual(['A'])
+  })
+
+  it('ignores a second tap while the first is saving', async () => {
+    serve(a())
+    await open()
+    const saving = hold(apiService.completeTask)
+    await tap('A')
+    await wrapper.find('.summary').trigger('click')
+    await tap('A')
+    expect(apiService.undoTaskCompletion).not.toHaveBeenCalled()
+    await saving.resolve({})
+  })
+
+  it('does not bring back a task when an older list arrives late', async () => {
+    serve(a())
+    await open()
+    const refresh = hold(apiService.getDailyTasks)
+    await advance(5 * MINUTE)
+    serve(a({ status: 'Completed' }))
+    await tap('A')
+    await flushPromises()
+    await refresh.resolve([a()])
+    expect(open_()).toEqual([])
+  })
+
+  it('does not flicker when two tasks are tapped quickly', async () => {
+    serve(a(), b())
+    await open()
+    const first = hold(apiService.completeTask)
+    const second = hold(apiService.completeTask)
+    await tap('A')
+    await tap('B')
+    serve(a({ status: 'Completed' }), b())
+    await first.resolve({})
+    expect(open_()).toEqual([])
+    serve(a({ status: 'Completed' }), b({ status: 'Completed' }))
+    await second.resolve({})
+    expect(open_()).toEqual([])
+    expect(wrapper.find('.summary').text()).toBe('2 done')
+  })
+})
+
+describe('Main screen', () => {
+  it('says so if tasks cannot be loaded, instead of looking caught up', async () => {
+    apiService.getDailyTasks.mockRejectedValue(new Error('Network Error'))
+    await open()
+    expect(wrapper.find('.notice').text()).toBe("Can't update tasks")
+  })
+
+  it('does not blame tasks when only the weather fails', async () => {
+    apiService.getWeather.mockRejectedValue(new Error('Network Error'))
+    await open()
+    expect(wrapper.find('.notice').exists()).toBe(false)
+    expect(wrapper.find('.condition').text()).toBe('No weather')
+  })
+
+  it('shows House tasks in the strip', async () => {
+    apiService.getDailyTasks.mockResolvedValue([pill('2026-12-20', { task_name: 'Bulbs', assigned_to: 'house', due_time: 'Anytime' })])
+    await open()
+    expect(wrapper.find('.strip .title').text()).toBe('Bulbs')
+    expect(wrapper.find('.column .task').exists()).toBe(false)
+  })
+
+  it('keeps the weather and tabs on every tab', async () => {
+    await open()
+    for (const name of ['Meals', 'Admin', 'Activities']) {
+      await button(name).trigger('click')
+      await flushPromises()
+      expect(wrapper.find('.panel').exists()).toBe(true)
+      expect(button(name).attributes('aria-current')).toBe('page')
+    }
+  })
+
+  it('opens Admin from Add task, until the new form is connected', async () => {
+    await open()
+    await wrapper.find('.add').trigger('click')
+    expect(button('Admin').attributes('aria-current')).toBe('page')
   })
 })
 
@@ -135,6 +285,21 @@ describe('Admin task form', () => {
     await button('Cancel').trigger('click')
     await button('+ Add Task').trigger('click')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('saves which picture a person has', async () => {
+    await open()
+    await button('Admin').trigger('click')
+    await flushPromises()
+    await button('Edit').trigger('click')
+    await field('Picture').find('select').setValue('man')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(apiService.updateFamilyMember).toHaveBeenCalledWith('b', expect.objectContaining({ person_icon: 'man' }))
+
+    await button('+ Add Member').trigger('click')
+    await field('Type').find('select').setValue('Pet')
+    expect(field('Picture')).toBeUndefined()
   })
 
   it('says why a member could not be deleted', async () => {

@@ -5,6 +5,11 @@ import { defineStore } from 'pinia'
 import { apiService } from '../services/api.js'
 import { timingService } from '../services/timingService.js'
 
+// Task lists requested before or during a save can be out of date when they arrive
+let savesInProgress = 0
+let saveCount = 0
+const savingTaskIds = new Set()
+
 // Smart initials system - only use two letters when there's a conflict
 function getSmartInitials(allMembers) {
   const initialsMap = new Map()
@@ -366,7 +371,10 @@ export const useHouseStore = defineStore('house', {
         const targetDate = date || getLocalDateString() // Local date in YYYY-MM-DD
         
         console.log(`🗓️ Loading daily tasks for explicit date: ${targetDate}`)
-        this.dailyTasks = await apiService.getDailyTasks(targetDate)
+        const savesBefore = saveCount
+        const tasks = await apiService.getDailyTasks(targetDate)
+        if (savesInProgress || savesBefore !== saveCount) return // the save reloads the list itself
+        this.dailyTasks = tasks
         
         console.log(`✅ Loaded ${this.dailyTasks.length} daily tasks for ${targetDate}`)
       } catch (error) {
@@ -391,6 +399,36 @@ export const useHouseStore = defineStore('house', {
         console.error('❌ Failed to load weather:', error)
       } finally {
         this.loading.weather = false
+      }
+    },
+
+    /**
+     * Mark a task done, or undo it. The screen changes right away, and changes back if
+     * saving fails. A second tap on the same task is ignored until the first is saved.
+     */
+    async toggleTask(taskId) {
+      const task = this.dailyTasks.find((t) => t.task_id === taskId)
+      if (!task || savingTaskIds.has(taskId)) return
+      
+      const { status, completed_at } = task
+      const isDone = status === 'Completed'
+      Object.assign(task, isDone
+        ? { status: 'Pending', completed_at: null }
+        : { status: 'Completed', completed_at: new Date().toISOString() })
+      
+      savingTaskIds.add(taskId)
+      savesInProgress++
+      try {
+        await (isDone ? apiService.undoTaskCompletion(taskId) : apiService.completeTask(taskId))
+      } catch (error) {
+        Object.assign(task, { status, completed_at })
+        throw error
+      } finally {
+        savingTaskIds.delete(taskId)
+        savesInProgress--
+        saveCount++
+        // Not awaited, so a failed save is reported right away
+        if (!savesInProgress) this.loadDailyTasks()
       }
     },
 
