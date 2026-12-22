@@ -94,6 +94,32 @@ describe('ClockPage time', () => {
   })
 })
 
+describe('ClockPage season', () => {
+  const countdown = () => (wrapper.find('.countdown').exists() ? wrapper.find('.countdown').text() : '')
+
+  it('counts down to Christmas from the local date', async () => {
+    await open()
+    expect(wrapper.find('.clock').classes()).toContain('seasonal')
+    expect(countdown()).toBe('4 sleeps until Christmas')
+  })
+
+  it('updates the countdown at midnight', async () => {
+    setTime(23, 59, 59)
+    await open()
+    await advance(1000)
+    expect(countdown()).toBe('3 sleeps until Christmas')
+  })
+
+  it('takes the decorations down after December 26', async () => {
+    vi.setSystemTime(new Date(2026, 11, 26, 23, 59, 59))
+    await open()
+    expect(wrapper.find('.clock').classes()).toContain('seasonal')
+    expect(countdown()).toBe('')
+    await advance(1000)
+    expect(wrapper.find('.clock').classes()).not.toContain('seasonal')
+  })
+})
+
 describe('ClockPage overdue counts', () => {
   it('shows real counts in the fixed order', async () => {
     apiService.getDailyTasks.mockResolvedValue([

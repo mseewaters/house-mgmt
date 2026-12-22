@@ -1,10 +1,11 @@
 <script setup>
 // Presentational only: no fetching, no timers, no store access.
+import { computed } from 'vue'
 import FamilyIcon from './FamilyIcon.vue'
 import WeatherIcon from './WeatherIcon.vue'
 import '../assets/clock-theme.css'
 
-defineProps({
+const props = defineProps({
   theme: { type: String, default: 'day' }, // 'day' | 'night'
   dayName: { type: String, required: true }, // 'Monday'
   timeText: { type: String, required: true }, // '12:06 PM'
@@ -15,31 +16,46 @@ defineProps({
   weather: { type: Object, default: null },
   place: { type: String, default: 'Cranbury' },
   notice: { type: String, default: '' }, // e.g. "Can't update tasks"
+  season: { type: Object, default: null }, // from resolveSeason(), or null
+  countdown: { type: String, default: '' }, // from countdownText(), e.g. '4 sleeps until Christmas'
 })
+
+const art = computed(() => props.season?.art ?? {})
+const seasonStyle = computed(() => {
+  const colors = props.season?.colors?.[props.theme] ?? {}
+  return {
+    ...(colors.panel && { '--panel': colors.panel }),
+    ...(colors.accent && { '--season-accent': colors.accent }),
+  }
+})
+const isTheDay = computed(() => !!props.countdown && props.countdown === props.season?.countdown?.onTheDay)
 
 const show = (value, unit = '') => (value == null ? '--' : `${value}${unit}`)
 </script>
 
 <template>
-  <div class="clock" :data-clock-theme="theme">
+  <div class="clock" :class="{ seasonal: season }" :data-clock-theme="theme" :style="seasonStyle">
+    <img v-if="art.border" class="season-border" :src="art.border[theme]" alt="" />
     <main class="left">
       <div class="when">
         <div class="day">{{ dayName }}</div>
         <h1 class="time">{{ timeText }}</h1>
         <div class="date">{{ dateText }}</div>
+        <div v-if="countdown && !notice" class="countdown" :class="{ 'on-the-day': isTheDay }">{{ countdown }}</div>
       </div>
 
       <div v-if="notice" class="notice" role="status">{{ notice }}</div>
 
       <ul class="family">
         <li
-          v-for="m in members"
+          v-for="(m, i) in members"
           :key="m.id"
           class="member"
           :class="{ overdue: m.overdueCount > 0 }"
           :data-member="m.id"
         >
           <div class="avatar">
+            <img v-if="art.hat" class="season-hat" :style="{ '--i': i }" :src="art.hat" alt="" />
             <FamilyIcon :kind="m.kind" />
             <span v-if="m.overdueCount > 0" class="badge">{{ m.overdueCount > 9 ? '9+' : m.overdueCount }}<span class="sr-only"> overdue</span></span>
           </div>
@@ -49,6 +65,11 @@ const show = (value, unit = '') => (value == null ? '--' : `${value}${unit}`)
     </main>
 
     <aside class="weather">
+      <div v-if="art.background" class="season-snow">
+        <div class="snow-fall near"><img :src="art.background" alt="" /><img :src="art.background" alt="" /></div>
+        <div class="snow-fall far"><img :src="art.background" alt="" /><img :src="art.background" alt="" /></div>
+      </div>
+      <img v-if="art.corner" class="season-corner" :src="art.corner" alt="" />
       <h2 class="place">{{ place }} now</h2>
       <div class="wx-icon"><WeatherIcon v-if="weather" :name="weather.icon" /></div>
       <div class="now">
@@ -94,6 +115,35 @@ h1, h2, ul, dl, dd { margin: 0; padding: 0; }
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(14 * var(--u)) calc(20 * var(--u)); line-height: 1.1; white-space: nowrap; }
 .stats dt { font-size: var(--fs-label); font-weight: 400; color: var(--panel-label); }
 .stats dd { font-size: var(--fs-stat); }
+
+/* Seasons: decoration only. Layout, sizes and the overdue badge never change. */
+.clock { position: relative; }
+.clock img { pointer-events: none; user-select: none; }
+.season-border { position: absolute; top: 0; left: 0; z-index: 3; width: calc(840 * var(--u)); height: auto; }
+.seasonal .left { padding-top: calc(68 * var(--u)); }
+.countdown { margin-top: calc(10 * var(--u)); font-size: var(--fs-countdown); line-height: 1; font-weight: 600; color: var(--season-accent); }
+.countdown.on-the-day {
+  background: linear-gradient(100deg, var(--season-accent) 35%, #e8b04a 50%, var(--season-accent) 65%) 0 0 / 250% 100%;
+  background-clip: text; -webkit-background-clip: text; color: transparent;
+  animation: shimmer 4s linear infinite;
+}
+.badge { z-index: 2; }
+.season-hat { position: absolute; top: calc(-44 * var(--u)); left: calc(18 * var(--u)); z-index: 1; width: calc(84 * var(--u)); height: auto; transform-origin: 30% 90%; transform: rotate(-8deg); animation: hat-wiggle 7s ease-in-out infinite; animation-delay: calc(var(--i) * -1.4s); }
+.weather { position: relative; isolation: isolate; overflow: hidden; }
+.season-snow { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
+.snow-fall { position: absolute; left: 0; top: -100%; width: 100%; height: 200%; display: flex; flex-direction: column; animation: snow-fall 40s linear infinite; }
+.snow-fall img { display: block; width: 100%; height: 50%; object-fit: cover; }
+.snow-fall.far { transform: scaleX(-1); opacity: 0.6; animation-name: snow-fall-far; animation-duration: 70s; }
+.season-corner { position: absolute; top: calc(22 * var(--u)); right: calc(22 * var(--u)); width: calc(100 * var(--u)); height: auto; transform-origin: 40% 50%; animation: holly-sway 6s ease-in-out infinite; }
+
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@keyframes hat-wiggle { 0%, 80%, 100% { transform: rotate(-8deg); } 84% { transform: rotate(-14deg); } 88% { transform: rotate(-3deg); } 92% { transform: rotate(-11deg); } 96% { transform: rotate(-7deg); } }
+@keyframes snow-fall { from { transform: translateY(0); } to { transform: translateY(50%); } }
+@keyframes snow-fall-far { from { transform: scaleX(-1) translateY(0); } to { transform: scaleX(-1) translateY(50%); } }
+@keyframes holly-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .countdown.on-the-day, .season-hat, .snow-fall, .season-corner { animation: none; }
+}
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

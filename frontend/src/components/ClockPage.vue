@@ -5,6 +5,8 @@
     :members="members"
     :weather="weather"
     :notice="notice"
+    :season="season"
+    :countdown="countdown"
   />
 </template>
 
@@ -18,6 +20,7 @@ import { useNow } from '../composables/useNow.js'
 import { clockThemeConfig } from '../config/clockTheme.js'
 import { formatClock } from '../services/clockFormat.js'
 import { resolveTheme } from '../services/clockTheme.js'
+import { countdownText, resolveSeason } from '../services/seasons.js'
 
 const now = useNow()
 const { members, failed: tasksFailed } = useFamilyOverdue(now)
@@ -25,6 +28,9 @@ const { weather, sunTimes, failed: weatherFailed } = useClockWeather(now)
 
 const clockText = computed(() => formatClock(now.value))
 const theme = computed(() => resolveTheme(now.value, clockThemeConfig, sunTimes.value))
+// Re-read on every minute tick, so the decorations change over at local midnight
+const season = computed(() => resolveSeason(now.value))
+const countdown = computed(() => countdownText(now.value, season.value))
 const notice = computed(() => {
   const failed = [tasksFailed.value && 'tasks', weatherFailed.value && 'weather'].filter(Boolean)
   return failed.length ? `Can't update ${failed.join(' or ')}` : ''

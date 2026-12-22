@@ -17,6 +17,7 @@
   --fs-name: calc(34 * var(--t));
   --fs-badge: calc(34 * var(--t));
   --fs-label: calc(32 * var(--t));
+  --fs-countdown: calc(40 * var(--t)); /* seasonal line under the date */
 
   font-family: 'Outfit Variable', Outfit, 'Segoe UI', sans-serif;
 }
