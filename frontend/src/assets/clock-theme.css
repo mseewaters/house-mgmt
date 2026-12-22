@@ -43,12 +43,12 @@
 }
 
 .clock[data-clock-theme='night'] {
-  --ground: #161d19;
-  --ink: #d9d8cb;
-  --time: #a9bfa8;
-  --panel: #25332b;
-  --panel-ink: #d9d8cb;
-  --panel-label: #9fb59f;
+  --ground: #241e19;      /* walnut, main area */
+  --ink: #e6decd;
+  --time: #a9bfa8;        /* light sage */
+  --panel: #33291f;       /* lighter walnut, weather panel */
+  --panel-ink: #e6decd;
+  --panel-label: #a9bfa8; /* High, Low, Humidity, Wind labels */
   --alert: #a93249;
   --wx-cloud: #c9cfc2;
   --wx-shade: #94a394;
@@ -56,11 +56,11 @@
   --wx-sun: #d6c38a;
   --wx-moon: #d9d8cb;
   --overdue-face: #e3e1d3;
-  --calm-bg: #243029;
-  --calm-face: #58695d;
-  --calm-hair: #3b4a40;
-  --calm-eye: #243029;
-  --calm-name: #8a978b;
+  --calm-bg: #352c24;
+  --calm-face: #5e5246;
+  --calm-hair: #463c32;
+  --calm-eye: #352c24;
+  --calm-name: #968b7b;
 }
 
 /* One color pair per family member, used only when they have something overdue */
