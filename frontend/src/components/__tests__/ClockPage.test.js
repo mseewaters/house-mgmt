@@ -110,11 +110,19 @@ describe('ClockPage season', () => {
     expect(countdown()).toBe('3 sleeps until Christmas')
   })
 
-  it('takes the decorations down after December 26', async () => {
+  it('hands over to New Year at midnight going into the 27th', async () => {
     vi.setSystemTime(new Date(2026, 11, 26, 23, 59, 59))
     await open()
-    expect(wrapper.find('.clock').classes()).toContain('seasonal')
     expect(countdown()).toBe('')
+    await advance(1000)
+    expect(wrapper.find('.season-sky').exists()).toBe(true)
+    expect(countdown()).toBe('5 days until 2027')
+  })
+
+  it('takes the decorations down after January 2', async () => {
+    vi.setSystemTime(new Date(2027, 0, 2, 23, 59, 59))
+    await open()
+    expect(wrapper.find('.clock').classes()).toContain('seasonal')
     await advance(1000)
     expect(wrapper.find('.clock').classes()).not.toContain('seasonal')
   })

@@ -5,6 +5,7 @@ import { sampleClockProps } from './clockSampleData.js'
 import { seasons } from '../../services/seasons.js'
 
 const christmas = seasons.find((s) => s.id === 'christmas')
+const newYear = seasons.find((s) => s.id === 'newyear')
 
 const mountClock = (overrides = {}) =>
   mount(ClockScreen, { props: { ...sampleClockProps, ...overrides } })
@@ -89,6 +90,26 @@ describe('ClockScreen', () => {
       const wrapper = seasonal({ notice: "Can't update tasks" })
       expect(wrapper.find('.countdown').exists()).toBe(false)
       expect(wrapper.find('.notice').text()).toBe("Can't update tasks")
+    })
+
+    it('places the hat and corner art the way the season says', () => {
+      const style = seasonal({ season: newYear }).find('.clock').attributes('style')
+      expect(style).toContain('--hat-top: -36')
+      expect(style).toContain('--hat-left: 28')
+      expect(style).toContain('--hat-width: 64')
+      expect(style).toContain('--hat-rotate: -10deg')
+      expect(style).toContain('--corner-top: 10')
+      expect(style).toContain('--corner-right: 14')
+      expect(style).toContain('--corner-width: 132')
+    })
+
+    it('sets off fireworks in the weather panel at New Year only', () => {
+      expect(seasonal({ season: newYear }).find('.weather .season-sky').attributes('src')).toBe(newYear.art.sky)
+      expect(seasonal().find('.season-sky').exists()).toBe(false)
+    })
+
+    it('turns the panel midnight navy for New Year by day', () => {
+      expect(seasonal({ season: newYear }).find('.clock').attributes('style')).toContain('--panel: #24324a')
     })
 
     it('turns the panel pine green by day and keeps walnut at night', () => {

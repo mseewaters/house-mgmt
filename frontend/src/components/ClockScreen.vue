@@ -23,9 +23,13 @@ const props = defineProps({
 const art = computed(() => props.season?.art ?? {})
 const seasonStyle = computed(() => {
   const colors = props.season?.colors?.[props.theme] ?? {}
+  const hat = props.season?.hatFit
+  const corner = props.season?.cornerFit
   return {
     ...(colors.panel && { '--panel': colors.panel }),
     ...(colors.accent && { '--season-accent': colors.accent }),
+    ...(hat && { '--hat-top': hat.top, '--hat-left': hat.left, '--hat-width': hat.width, '--hat-rotate': `${hat.rotate}deg` }),
+    ...(corner && { '--corner-top': corner.top, '--corner-right': corner.right, '--corner-width': corner.width }),
   }
 })
 const isTheDay = computed(() => !!props.countdown && props.countdown === props.season?.countdown?.onTheDay)
@@ -69,6 +73,7 @@ const show = (value, unit = '') => (value == null ? '--' : `${value}${unit}`)
         <div class="snow-fall near"><img :src="art.background" alt="" /><img :src="art.background" alt="" /></div>
         <div class="snow-fall far"><img :src="art.background" alt="" /><img :src="art.background" alt="" /></div>
       </div>
+      <img v-if="art.sky" class="season-sky" :src="art.sky" alt="" />
       <img v-if="art.corner" class="season-corner" :src="art.corner" alt="" />
       <h2 class="place">{{ place }} now</h2>
       <div class="wx-icon"><WeatherIcon v-if="weather" :name="weather.icon" /></div>
@@ -128,16 +133,23 @@ h1, h2, ul, dl, dd { margin: 0; padding: 0; }
   animation: shimmer 4s linear infinite;
 }
 .badge { z-index: 2; }
-.season-hat { position: absolute; top: calc(-44 * var(--u)); left: calc(18 * var(--u)); z-index: 1; width: calc(84 * var(--u)); height: auto; transform-origin: 30% 90%; transform: rotate(-8deg); animation: hat-wiggle 7s ease-in-out infinite; animation-delay: calc(var(--i) * -1.4s); }
+.season-hat { position: absolute; top: calc(var(--hat-top, -44) * var(--u)); left: calc(var(--hat-left, 18) * var(--u)); z-index: 1; width: calc(var(--hat-width, 84) * var(--u)); height: auto; transform-origin: 30% 90%; transform: rotate(var(--hat-rotate, -8deg)); animation: hat-wiggle 7s ease-in-out infinite; animation-delay: calc(var(--i) * -1.4s); }
 .weather { position: relative; isolation: isolate; overflow: hidden; }
 .season-snow { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
 .snow-fall { position: absolute; left: 0; top: -100%; width: 100%; height: 200%; display: flex; flex-direction: column; animation: snow-fall 40s linear infinite; }
 .snow-fall img { display: block; width: 100%; height: 50%; object-fit: cover; }
 .snow-fall.far { transform: scaleX(-1); opacity: 0.6; animation-name: snow-fall-far; animation-duration: 70s; }
-.season-corner { position: absolute; top: calc(22 * var(--u)); right: calc(22 * var(--u)); width: calc(100 * var(--u)); height: auto; transform-origin: 40% 50%; animation: holly-sway 6s ease-in-out infinite; }
+.season-sky { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; }
+.season-corner { position: absolute; top: calc(var(--corner-top, 22) * var(--u)); right: calc(var(--corner-right, 22) * var(--u)); width: calc(var(--corner-width, 100) * var(--u)); height: auto; transform-origin: 40% 50%; animation: holly-sway 6s ease-in-out infinite; }
 
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
-@keyframes hat-wiggle { 0%, 80%, 100% { transform: rotate(-8deg); } 84% { transform: rotate(-14deg); } 88% { transform: rotate(-3deg); } 92% { transform: rotate(-11deg); } 96% { transform: rotate(-7deg); } }
+@keyframes hat-wiggle {
+  0%, 80%, 100% { transform: rotate(var(--hat-rotate, -8deg)); }
+  84% { transform: rotate(calc(var(--hat-rotate, -8deg) - 6deg)); }
+  88% { transform: rotate(calc(var(--hat-rotate, -8deg) + 5deg)); }
+  92% { transform: rotate(calc(var(--hat-rotate, -8deg) - 3deg)); }
+  96% { transform: rotate(calc(var(--hat-rotate, -8deg) + 1deg)); }
+}
 @keyframes snow-fall { from { transform: translateY(0); } to { transform: translateY(50%); } }
 @keyframes snow-fall-far { from { transform: scaleX(-1) translateY(0); } to { transform: scaleX(-1) translateY(50%); } }
 @keyframes holly-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
