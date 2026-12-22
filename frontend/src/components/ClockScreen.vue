@@ -85,9 +85,9 @@ h1, h2, ul, dl, dd { margin: 0; padding: 0; }
 .name { font-size: var(--fs-name); line-height: 1.1; color: var(--calm-name); }
 .member.overdue .name { color: var(--ink); }
 
-.weather { flex: 440 1 0; min-width: 0; padding: calc(44 * var(--u)) calc(40 * var(--u)) calc(40 * var(--u)) calc(44 * var(--u)); display: flex; flex-direction: column; justify-content: space-between; background: var(--panel); color: var(--panel-ink); }
+.weather { flex: 440 1 0; min-width: 0; padding: calc(36 * var(--u)) calc(40 * var(--u)) calc(44 * var(--u)) calc(40 * var(--u)); display: flex; flex-direction: column; justify-content: space-between; background: var(--panel); color: var(--panel-ink); }
 .place { font-size: var(--fs-place); line-height: 1; font-weight: 500; }
-.wx-icon { align-self: center; width: calc(238 * var(--u)); height: calc(172 * var(--u)); }
+.wx-icon { align-self: center; width: calc(214 * var(--u)); height: calc(155 * var(--u)); }
 .now { display: flex; flex-direction: column; gap: calc(4 * var(--u)); text-align: center; white-space: nowrap; }
 .temp { font-size: var(--fs-hero); line-height: 0.92; font-weight: 600; letter-spacing: -0.022em; }
 .condition { font-size: var(--fs-condition); line-height: 1.05; }
