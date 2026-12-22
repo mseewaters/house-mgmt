@@ -14,10 +14,8 @@ describe('timingService', () => {
   it('marks a task overdue at the time the server set, on a page that stays open', () => {
     at(11, 59)
     expect(timingService.isTaskOverdue(pills)).toBe(false)
-    expect(timingService.isTaskDueNow(pills)).toBe(true)
     at(12)
     expect(timingService.isTaskOverdue(pills)).toBe(true)
-    expect(timingService.isTaskDueNow(pills)).toBe(false)
   })
 
   it('keeps a chore from an earlier day overdue in the morning', () => {

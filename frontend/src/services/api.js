@@ -35,20 +35,9 @@ api.interceptors.response.use(
 
 // Export all API functions as a service object
 export const apiService = {
-  // Health check
-  async checkHealth() {
-    const response = await api.get('/api/health')
-    return response.data
-  },
-
   // Family Members - Using correct endpoints from your backend
   async getFamilyMembers() {
     const response = await api.get('/api/family-members')
-    return response.data
-  },
-
-  async getFamilyMember(memberId) {
-    const response = await api.get(`/api/family-members/${memberId}`)
     return response.data
   },
 
@@ -70,21 +59,6 @@ export const apiService = {
   // Recurring Tasks
   async getRecurringTasks() {
     const response = await api.get('/api/recurring-tasks')
-    return response.data
-  },
-
-  async getRecurringTask(taskId) {
-    const response = await api.get(`/api/recurring-tasks/${taskId}`)
-    return response.data
-  },
-
-  async createRecurringTask(taskData) {
-    const response = await api.post('/api/recurring-tasks', taskData)
-    return response.data
-  },
-
-  async updateRecurringTask(taskId, taskData) {
-    const response = await api.put(`/api/recurring-tasks/${taskId}`, taskData)
     return response.data
   },
 
@@ -139,100 +113,10 @@ export const apiService = {
     return response.data
   },
 
-  async getMeal(mealId) {
-    const response = await api.get(`/api/meals/${mealId}`)
-    return response.data
-  },
-
   async updateMealStatus(mealId, statusUpdate) {
     const response = await api.put(`/api/meals/${mealId}/status`, statusUpdate)
     return response.data
-  },
-
-  async prepareMeal(mealId) {
-    const response = await api.put(`/api/meals/${mealId}/prepare`)
-    return response.data
-  },
-
-  async unprepareMeal(mealId) {
-    const response = await api.put(`/api/meals/${mealId}/unprepare`)
-    return response.data
-  },
-
-  async deleteMeal(mealId) {
-    await api.delete(`/api/meals/${mealId}`)
-    return true
-  },
-
-  // Test connectivity
-  async testApiConnectivity() {
-    try {
-      const response = await api.get('/api/health')
-      console.log('✅ API connectivity test passed:', response.data)
-      return response.data
-    } catch (error) {
-      console.error('❌ API connectivity test failed:', error)
-      throw error
-    }
   }
-}
-
-// Simple test functions for browser console
-export const apiTest = {
-  async runAll() {
-    console.log('🧪 Testing all API endpoints...')
-    
-    try {
-      const health = await apiService.checkHealth()
-      console.log('✅ Health:', health)
-      
-      const family = await apiService.getFamilyMembers()
-      console.log('✅ Family Members:', family.length, 'found')
-      
-      const recurringTasks = await apiService.getRecurringTasks()
-      console.log('✅ Recurring Tasks:', recurringTasks.length, 'found')
-      
-      const tasks = await apiService.getDailyTasks()
-      console.log('✅ Daily Tasks:', tasks.length, 'found')
-      
-      const weather = await apiService.getWeather()
-      console.log('✅ Weather:', weather.current.temperature + '°F')
-      
-      console.log('🎉 All tests passed!')
-      return true
-      
-    } catch (error) {
-      console.error('❌ Test failed:', error.message)
-      return false
-    }
-  },
-
-  async health() {
-    return await apiService.checkHealth()
-  },
-
-  async family() {
-    return await apiService.getFamilyMembers()
-  },
-
-  async recurringTasks() {
-    return await apiService.getRecurringTasks()
-  },
-
-  async tasks() {
-    return await apiService.getDailyTasks()
-  },
-
-  async weather() {
-    return await apiService.getWeather()
-  }
-}
-
-// Attach to window for easy testing
-if (typeof window !== 'undefined') {
-  window.apiTest = apiTest
-  window.api = apiService
-  console.log('🔧 API utilities: window.apiTest.runAll() or window.api.getFamilyMembers()')
 }
 
 export default apiService

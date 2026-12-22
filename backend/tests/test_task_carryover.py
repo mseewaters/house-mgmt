@@ -290,3 +290,11 @@ def test_member_whose_tasks_were_reassigned_can_be_deleted(api, members):
     assert api.delete(f'/api/family-members/{old}').status_code == 204
     # The new owner is protected, or the task would be left with nobody
     assert api.delete(f'/api/family-members/{new}').status_code == 409
+
+
+def test_afternoon_pill_is_late_at_6pm_whatever_its_old_overdue_setting(kitchen):
+    kitchen.define('Vitamins', 'Daily', 'Afternoon', overdue_when='6 hours')
+    kitchen.at('2026-12-21 01:00').hourly_job()
+    assert kitchen.at('2026-12-21 17:59').only().status == 'Pending'
+    kitchen.at('2026-12-21 18:00').hourly_job()
+    assert kitchen.only().status == 'Overdue'
